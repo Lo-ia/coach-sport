@@ -1,7 +1,7 @@
 // Éléments partagés par les deux espaces : fenêtres, messages, fiche d'exercice 3D, bibliothèque, agenda.
 import { EXERCICES } from '../3d/exercices.js';
 import { SOURCES } from '../3d/sources.js';
-import { FAMILLES, equivalent, exercice } from './muscu.js';
+import { FAMILLES, TYPES, equivalent, exercice } from './muscu.js';
 import { dureeSeance } from './agenda.js';
 import { icone } from './icones.js';
 import { PARCOURS, reussies } from './parcours.js';
@@ -90,17 +90,20 @@ function carteParcours(p, choisir, refaire) {
   return h('button', { class: 'figure', onclick: () => ouvrirParcours(p, choisir, refaire) }, vignette(p.etapes.at(-1).exo), h('span', {}, h('b', {}, p.nom), h('small', {}, n === total ? 'Réussie' : n ? `Étape ${n + 1} sur ${total}` : `${total} étapes`), perso && n > 0 && h('span', { class: 'jauge' }, Array.from({ length: total }, (_, i) => h('i', { class: i < n ? 'fait' : '' })))));
 }
 
-export function bibliotheque(choisir, famille = '') {
-  const liste = h('div', { class: 'galerie' }), cherche = h('input', { type: 'search', placeholder: 'Chercher', 'aria-label': 'Chercher un exercice', oninput: () => remplir() });
-  let f = famille; const boutons = [['', 'Tous'], ...Object.entries(FAMILLES), ['figures', 'Figures']].map(([k, n]) => h('button', { class: k === f ? 'actif' : '', onclick: (e) => { f = k; boutons.forEach((b) => b.classList.toggle('actif', b === e.currentTarget)); remplir(); } }, n));
+export function bibliotheque(choisir) {
+  const liste = h('div'), cherche = h('input', { type: 'search', placeholder: 'Chercher', 'aria-label': 'Chercher un exercice', oninput: () => remplir() });
+  let f = '', type = ''; const choix = (l, agir) => { const b = l.map(([k, n], i) => h('button', { class: i ? '' : 'actif', 'aria-pressed': !i, onclick: (e) => { b.forEach((x) => { x.classList.toggle('actif', x === e.currentTarget); x.setAttribute('aria-pressed', x === e.currentTarget); }); agir(k); remplir(); } }, n)); return b; };
+  const familles = choix([['', 'Tous'], ...Object.entries(FAMILLES), ['figures', 'Figures']], (k) => { f = k; });
+  const types = h('div', { class: 'types', role: 'group', 'aria-label': 'Partie du corps' }, choix([['', 'Tout'], ...TYPES.filter((t) => t.court).map((t) => [t.id, t.court])], (k) => { type = k; }));
   function remplir() {
-    const q = simple(cherche.value); liste.className = f === 'figures' ? 'figures' : 'galerie';
-    if (f === 'figures') { const l = PARCOURS.filter((p) => simple(p.nom).includes(q)); liste.replaceChildren(...(l.length ? l.map((p) => carteParcours(p, choisir, remplir)) : [h('p', { class: 'vide' }, 'Aucune figure trouvée.')])); return; }
-    const l = EXERCICES.filter((e) => (!f || e.famille === f) && simple(e.nom).includes(q));
-    liste.replaceChildren(...l.map((e) => h('button', { class: 'tuile', onclick: () => ouvrirExercice(e.id, choisir) }, vignette(e.id), h('b', {}, e.nom))));
-    if (!l.length) liste.append(h('p', { class: 'vide' }, 'Aucun exercice trouvé.'));
+    const q = simple(cherche.value), parcours = f === 'figures'; types.hidden = parcours; liste.className = parcours ? 'figures' : '';
+    const l = parcours ? PARCOURS.filter((p) => simple(p.nom).includes(q)).map((p) => carteParcours(p, choisir, remplir)) : TYPES.filter((t) => !type || t.id === type).flatMap((t) => {
+      const exos = t.exos.map(exercice).filter((e) => (!f || e.famille === f) && simple(`${e.nom} ${t.nom}`).includes(q));
+      return exos.length ? [h('section', { class: 'rayon' }, h('h2', {}, t.nom, h('small', {}, exos.length)), h('div', { class: 'galerie' }, exos.map((e) => h('button', { class: 'tuile', onclick: () => ouvrirExercice(e.id, choisir) }, vignette(e.id), h('b', {}, e.nom)))))] : [];
+    });
+    liste.replaceChildren(...(l.length ? l : [h('p', { class: 'vide' }, parcours ? 'Aucune figure trouvée.' : 'Aucun exercice trouvé.')]));
   }
-  remplir(); return h('div', {}, h('div', { class: 'filtres' }, h('div', { class: 'segments' }, boutons), cherche), liste);
+  remplir(); return h('div', {}, h('div', { class: 'filtres' }, h('div', { class: 'segments' }, familles), cherche), types, liste);
 }
 
 // ---------- Agenda (semaine ou mois) ----------

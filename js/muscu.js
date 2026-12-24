@@ -4,6 +4,18 @@ import { EXERCICES } from '../3d/exercices.js';
 export const exercice = (id) => EXERCICES.find((e) => e.id === id) || null;
 export const nomExo = (x) => exercice(x.exo)?.nom || x.nom || 'Exercice';
 export const equivalent = (id) => exercice(exercice(id)?.paire) || null;
+// Rangement de la bibliothèque, par partie du corps travaillée en premier (nom long, nom court). Chaque exercice est dans un seul type ; l'ordre est celui affiché.
+export const TYPES = [
+  { id: 'pecs', nom: 'Pectoraux', court: 'Pecs', exos: ['developpe-couche', 'pompe', 'developpe-incline', 'pompe-pieds-sureleves', 'ecarte-halteres', 'pompe-large', 'pompe-inclinee', 'pompe-genoux', 'pompe-archer', 'pompe-une-main'] },
+  { id: 'dos', nom: 'Dos', court: 'Dos', exos: ['tirage-vertical', 'traction', 'rowing-barre', 'rowing-inverse', 'tirage-horizontal', 'rowing-inverse-serre', 'rowing-un-bras', 'rowing-archer', 'pull-over-poulie', 'traction-scapulaire', 'traction-negative', 'traction-poitrine', 'traction-archer', 'traction-un-bras', 'extension-dos', 'superman'] },
+  { id: 'epaules', nom: 'Épaules', court: 'Épaules', exos: ['developpe-militaire', 'pompe-pike', 'elevation-laterale', 'equilibre-mur', 'oiseau-poulie', 'ytw', 'face-pull', 'rowing-coudes-hauts', 'rotation-externe-poulie', 'rotation-externe-sol', 'pompe-pike-surelevee'] },
+  { id: 'bras', nom: 'Bras', court: 'Bras', exos: ['curl-halteres', 'traction-supination', 'triceps-poulie', 'dips', 'couche-serre', 'pompe-diamant', 'dips-barre'] },
+  { id: 'cuisses', nom: 'Cuisses', court: 'Cuisses', exos: ['squat-barre', 'squat-pdc', 'presse', 'pistol', 'pistol-banc', 'goblet-squat', 'chaise-mur', 'leg-extension', 'sissy-squat', 'fente-bulgare-halteres', 'fente-bulgare', 'fente-arriere-halteres', 'fente-avant', 'montee-banc-halteres', 'montee-banc', 'adducteurs-machine', 'copenhagen'] },
+  { id: 'fessiers', nom: 'Fessiers et arrière des cuisses', court: 'Fessiers', exos: ['souleve-de-terre', 'pont-ischios', 'souleve-roumain', 'souleve-une-jambe', 'hip-thrust', 'pont-une-jambe', 'leg-curl', 'nordic'] },
+  { id: 'mollets', nom: 'Mollets et tibias', court: 'Mollets', exos: ['mollets-halteres', 'mollets-un-pied', 'mollets-assis', 'releve-pointes'] },
+  { id: 'abdos', nom: 'Abdos et gainage', court: 'Abdos', exos: ['crunch-poulie', 'releve-jambes', 'crunch-machine', 'hollow', 'roulette', 'planche', 'pallof', 'planche-laterale', 'dead-bug-poulie', 'dead-bug', 'releve-genoux', 'pointes-barre', 'marche-fermier', 'marche-ours'] },
+  { id: 'figures', nom: 'Figures', court: '', exos: ['muscle-up', 'front-lever-groupe', 'front-lever-groupe-avance', 'front-lever-une-jambe', 'front-lever-ecart', 'front-lever', 'skin-the-cat', 'back-lever-groupe', 'back-lever', 'planche-inclinee', 'pompe-pseudo-planche', 'grenouille', 'planche-groupee', 'planche-ecart', 'full-planche', 'equilibre-libre', 'pompe-equilibre', 'l-sit-groupe', 'l-sit-une-jambe', 'l-sit', 'dragon-flag-groupe', 'dragon-flag', 'drapeau-groupe', 'drapeau'] },
+];
 export const FAMILLES = { salle: 'Salle', calisthenie: 'Calisthénie' };
 
 // Exercices tenus (en secondes) et leurs équivalents en répétitions : la dose ne se transpose pas d'un genre à l'autre. Doses du programme d'origine, sinon usage d'entraîneur.
