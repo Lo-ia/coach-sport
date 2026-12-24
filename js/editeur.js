@@ -1,0 +1,74 @@
+// Création et modification d'une séance (espace coach). Le brouillon reste en mémoire si l'on change d'écran avant d'enregistrer.
+import { MODELES_COURSE, ZONES, allureTexte, cibleTexte, distanceTexte, lireAllure, metres, temps, total } from './course.js';
+import { FAMILLES, MODELES_MUSCU, basculer, dureeMuscu, equivalent, exercice, nomExo } from './muscu.js';
+import { bibliotheque, confirmer, essayer, fenetre, message, ouvrirExercice } from './commun.js';
+import { athlete, etat, sauver, seance } from './stockage.js';
+import { verifierSeance } from './seances.js';
+import { dureeTexte, h, id, jourTexte } from './outils.js';
+
+export let brouillon = null;
+export const abandonner = () => { brouillon = null; };
+export function nouveau(sport, date, idAthlete) {
+  brouillon = { neuf: true, change: false, s: { id: id(), athlete: idAthlete, sport, date, heure: '', titre: '', note: '', prioritaire: false, blocs: sport === 'course' ? MODELES_COURSE[0].blocs() : [{ nom: 'Bloc 1', exos: [] }] } };
+  if (sport === 'course') brouillon.s.titre = MODELES_COURSE[0].titre;
+}
+export function editer(i) { if (brouillon?.s.id !== i) { const s = seance(i); brouillon = s && { neuf: false, change: false, s: structuredClone(s) }; } return brouillon; }
+
+const champ = (nom, e, classe = '') => h('label', { class: 'champ ' + classe }, h('span', {}, nom), e);
+const nombre = (v, min, max, f, nom) => h('input', { type: 'number', inputmode: 'numeric', min, max, value: v, 'aria-label': nom, onchange: (e) => { const x = Math.min(max, Math.max(min, Math.round(+e.target.value || min))); e.target.value = x; f(x); } });
+const texte = (v, f, att = {}) => h('input', { type: 'text', value: v ?? '', oninput: (e) => f(e.target.value), ...att });
+const choix = (options, v, f, nom) => h('select', { 'aria-label': nom, onchange: (e) => f(e.target.value) }, options.map(([k, t]) => h('option', { value: k, selected: String(k) === String(v) }, t)));
+const deplacer = (l, i, d) => { const j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; };
+const outils = (l, i, refaire, quoi) => h('div', { class: 'outils' },
+  h('button', { class: 'discret', 'aria-label': `Monter ${quoi}`, disabled: i === 0, onclick: () => { deplacer(l, i, -1); refaire(); } }, '↑'), h('button', { class: 'discret', 'aria-label': `Descendre ${quoi}`, disabled: i === l.length - 1, onclick: () => { deplacer(l, i, 1); refaire(); } }, '↓'),
+  h('button', { class: 'discret', 'aria-label': `Dupliquer ${quoi}`, onclick: () => { l.splice(i + 1, 0, structuredClone(l[i])); refaire(); } }, '⧉'), h('button', { class: 'discret', 'aria-label': `Retirer ${quoi}`, onclick: () => { l.splice(i, 1); refaire(); } }, '✕'));
+
+export function ecranEditeur(retour) {
+  const B = brouillon, s = B.s, a = athlete(s.athlete), racine = h('div', { class: 'editeur' });
+  const resume = h('p', { class: 'resume' }), majResume = () => { B.change = true; resume.textContent = resumeTexte(); };
+  const resumeTexte = () => { if (s.sport === 'course') { const t = total(s, a.allures); return `Environ ${dureeTexte(t.s)} · ${distanceTexte(t.m)}`; } const n = s.blocs.reduce((x, b) => x + b.exos.reduce((y, e) => y + e.series, 0), 0); return `Environ ${dureeTexte(dureeMuscu(s))} · ${n} séries`; };
+  const enregistrer = essayer(() => {
+    if (s.sport === 'muscu') { s.blocs = s.blocs.filter((b) => b.exos.length); if (!s.blocs.length) { s.blocs = [{ nom: 'Bloc 1', exos: [] }]; dessiner(); throw new Error('Ajoute au moins un exercice.'); } }
+    const garde = seance(s.id), propre = { ...s, ...(garde?.retour ? { retour: garde.retour } : {}), ...(garde?.intervals ? { intervals: garde.intervals } : {}), ...verifierSeance({ ...s, titre: s.titre.trim() || (s.sport === 'course' ? 'Course' : 'Musculation') }) }, l = etat.coach.seances, i = l.findIndex((x) => x.id === s.id);
+    if (i < 0) l.push(propre); else l[i] = propre; sauver(); brouillon = null; message('Séance enregistrée.'); retour(propre.date);
+  });
+
+  function etapeCourse(b, e, i) {
+    const enMin = e.mesure === 'temps' && e.valeur % 60 === 0, unite = e.mesure === 'distance' ? 'm' : enMin ? 'min' : 's', maj = () => { majResume(); };
+    const c = e.cible, detail = c.genre === 'allure' ? [['min', 'de'], ['max', 'à']].map(([k, n]) => champ(n, texte(allureTexte(c[k]), () => {}, { class: 'court', 'aria-label': `Allure ${n} (min:s par km)`, onchange: (x) => { const v = lireAllure(x.target.value); if (v) c[k] = v; else message('Allure attendue sous la forme 3:45.', true); if (c.min > c.max) [c.min, c.max] = [c.max, c.min]; dessiner(); } }))) : c.genre === 'zone' ? h('small', { class: a.allures[c.zone] ? '' : 'alerte' }, cibleTexte(c, a.allures).split(' · ').pop()) : null;
+    return h('div', { class: 'etape' },
+      nombre(e.mesure === 'temps' && enMin ? e.valeur / 60 : e.valeur, 1, 100000, (x) => { e.valeur = unite === 'min' ? x * 60 : x; maj(); }, 'Quantité'),
+      choix([['min', 'min'], ['s', 's'], ['m', 'm']], unite, (u) => { const n = unite === 'min' ? e.valeur / 60 : e.valeur; b.etapes[i] = u === 'm' ? metres(Math.max(50, unite === 'm' ? n : 1000), c, e.lap) : temps(u === 'min' ? (unite === 's' ? Math.max(1, Math.round(n / 60)) : Math.min(n, 60)) * 60 : unite === 'min' ? Math.min(45, n * 10) : 45, c, e.lap); dessiner(); }, 'Unité'),
+      choix([...Object.entries(ZONES).map(([k, z]) => ['zone:' + k, z.nom]), ['allure', 'Allure précise'], ...[1, 2, 3, 4, 5].map((z) => ['fc:' + z, `Cardio zone ${z}`]), ['libre', 'Libre']], c.genre === 'zone' ? 'zone:' + c.zone : c.genre === 'fc' ? 'fc:' + c.zone : c.genre,
+        (v) => { const [g, z] = v.split(':'); e.cible = g === 'zone' ? { genre: g, zone: z } : g === 'fc' ? { genre: g, zone: +z } : g === 'allure' ? { genre: g, min: 230, max: 237 } : { genre: 'libre' }; dessiner(); }, 'Cible'),
+      detail, h('label', { class: 'case', title: 'L’étape se termine quand l’athlète appuie sur LAP' }, h('input', { type: 'checkbox', checked: e.lap, onchange: (x) => { e.lap = x.target.checked; maj(); } }), 'fin au bouton LAP'), outils(b.etapes, i, dessiner, 'l’étape'));
+  }
+  const nouvelExo = (i) => ({ exo: i, series: 3, reps: '8-12', charge: '', rir: '2', repos: 90, note: '' });
+  const choisirExo = (f) => { const w = fenetre('Choisir un exercice', bibliotheque((i) => { w.fermer(); f(i); }), { large: true }); };
+  function exoMuscu(b, x, i) {
+    const autre = equivalent(x.exo), maj = (k) => (v) => { x[k] = v; majResume(); };
+    return h('div', { class: 'prescrit' }, h('div', { class: 'ligne' }, h('b', {}, nomExo(x)), exercice(x.exo) && h('button', { class: 'discret', onclick: () => ouvrirExercice(x.exo) }, 'Voir en 3D'), h('button', { class: 'discret', onclick: () => choisirExo((n) => { x.exo = n; delete x.nom; dessiner(); }) }, 'Changer'), outils(b.exos, i, dessiner, 'l’exercice')),
+      autre && h('small', {}, `Équivalent ${FAMILLES[autre.famille].toLowerCase()} : ${autre.nom} (l’athlète peut basculer)`),
+      h('div', { class: 'champs' }, champ('Séries', nombre(x.series, 1, 20, maj('series'), 'Séries')), champ('Répétitions ou durée', texte(x.reps, maj('reps'), { maxlength: 40 })), champ('Charge', texte(x.charge, maj('charge'), { maxlength: 40, placeholder: 'ex. 40 kg' })), champ('Reps en réserve', texte(x.rir, maj('rir'), { maxlength: 10 })), champ('Repos (s)', nombre(x.repos, 0, 900, maj('repos'), 'Repos en secondes')), champ('Consigne', texte(x.note, maj('note'), { maxlength: 300 }), 'grand')));
+  }
+  const bloc = (b, i) => h('section', { class: 'carte bloc' },
+    h('div', { class: 'ligne' }, texte(b.nom, (v) => { b.nom = v; B.change = true; }, { class: 'nombloc', 'aria-label': 'Nom du bloc', maxlength: 60 }), s.sport === 'course' && h('label', { class: 'fois' }, nombre(b.fois, 1, 50, (v) => { b.fois = v; majResume(); }, 'Nombre de répétitions'), ' fois'), outils(s.blocs, i, dessiner, 'le bloc')),
+    s.sport === 'course' ? [b.etapes.map((e, k) => etapeCourse(b, e, k)), h('button', { onclick: () => { b.etapes.push(temps(300, { genre: 'zone', zone: 'E' })); dessiner(); } }, '+ Étape')]
+      : [b.exos.map((x, k) => exoMuscu(b, x, k)), h('button', { onclick: () => choisirExo((n) => { b.exos.push(nouvelExo(n)); dessiner(); }) }, '+ Exercice')]);
+
+  let premier = true;
+  function dessiner() {
+    if (!premier) B.change = true; premier = false; const modeles = s.sport === 'course' ? MODELES_COURSE : MODELES_MUSCU; resume.textContent = resumeTexte();
+    racine.replaceChildren(...[
+      h('div', { class: 'ligne' }, h('button', { onclick: () => retour(s.date) }, '‹ Agenda'), h('h2', {}, `${s.sport === 'course' ? '🏃 Course' : '💪 Muscu / calisthénie'} · ${a.nom}`)),
+      h('section', { class: 'carte champs' }, champ('Titre', texte(s.titre, (v) => { s.titre = v; B.change = true; }, { maxlength: 120 }), 'grand'),
+        champ('Date', h('input', { type: 'date', value: s.date, required: true, onchange: (e) => { if (e.target.value) { s.date = e.target.value; B.change = true; } } })), champ('Heure (facultatif)', h('input', { type: 'time', value: s.heure, onchange: (e) => { s.heure = e.target.value; B.change = true; } })),
+        champ('Partir d’un modèle', choix([['', 'Choisir…'], ...modeles.map((m) => [m.cle, m.titre])], '', async (k) => { const m = modeles.find((x) => x.cle === k); if (!m) return; if ((B.change || !B.neuf) && !(await confirmer('Remplacer le contenu ?', 'Le modèle remplace les blocs actuels de cette séance.', 'Remplacer'))) { dessiner(); return; } s.blocs = m.blocs(); s.titre = m.titre; s.prioritaire = !!m.prioritaire; dessiner(); }, 'Modèle')),
+        h('label', { class: 'case' }, h('input', { type: 'checkbox', checked: s.prioritaire, onchange: (e) => { s.prioritaire = e.target.checked; B.change = true; } }), 'Séance prioritaire'),
+        champ('Consigne pour l’athlète', h('textarea', { rows: 2, maxlength: 1500, value: s.note, oninput: (e) => { s.note = e.target.value; B.change = true; } }), 'grand')),
+      s.sport === 'muscu' && h('div', { class: 'ligne' }, 'Toute la séance en version : ', Object.entries(FAMILLES).map(([k, n]) => h('button', { onclick: () => { s.blocs.forEach((b) => { b.exos = b.exos.map((x) => basculer(x, k)); }); dessiner(); } }, n))),
+      ...s.blocs.map(bloc), h('button', { onclick: () => { s.blocs.push(s.sport === 'course' ? { nom: 'Bloc', fois: 1, etapes: [temps(300, { genre: 'zone', zone: 'E' })] } : { nom: `Bloc ${s.blocs.length + 1}`, exos: [] }); dessiner(); } }, '+ Bloc'),
+      h('div', { class: 'barre' }, resume, !B.neuf && h('button', { class: 'danger', onclick: async () => { if (!(await confirmer('Supprimer la séance ?', `« ${s.titre} », ${jourTexte(s.date)}. ${s.intervals ? 'Elle restera chez Intervals : supprime-la aussi là-bas. ' : ''}C’est définitif.`, 'Supprimer', true))) return; etat.coach.seances = etat.coach.seances.filter((x) => x.id !== s.id); sauver(); brouillon = null; message('Séance supprimée.'); retour(s.date); } }, 'Supprimer'), h('button', { class: 'principal', onclick: enregistrer }, 'Enregistrer'))].filter(Boolean));
+  }
+  dessiner(); return racine;
+}

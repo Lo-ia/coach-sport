@@ -1,0 +1,40 @@
+// Vérification d'une séance venue de l'extérieur (lien reçu, réponse d'une IA, sauvegarde) : on ne garde que ce qui est attendu, avec des bornes.
+import { ZONES } from './course.js';
+import { exercice } from './muscu.js';
+import { dateValide, heureValide, id } from './outils.js';
+
+const texte = (v, max = 200) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, max) : '');
+const nombre = (v, min, max, quoi) => { const n = Number(v); if (!Number.isFinite(n) || n < min || n > max) throw new Error(`${quoi} : valeur « ${texte(v, 20)} » hors limites (${min} à ${max}).`); return Math.round(n); };
+const liste = (v, max, quoi) => { if (!Array.isArray(v) || !v.length) throw new Error(`${quoi} : liste vide ou absente.`); if (v.length > max) throw new Error(`${quoi} : trop d'éléments (${v.length}).`); return v; };
+
+function cible(c) {
+  if (!c || c.genre === 'libre') return { genre: 'libre' };
+  if (c.genre === 'zone') { if (!Object.hasOwn(ZONES, c.zone)) throw new Error(`Zone d'allure inconnue : « ${texte(c.zone, 20)} ».`); return { genre: 'zone', zone: c.zone }; }
+  if (c.genre === 'fc') return { genre: 'fc', zone: nombre(c.zone, 1, 7, 'Zone cardio') };
+  if (c.genre === 'allure') { const a = nombre(c.min, 120, 900, 'Allure (s/km)'), b = nombre(c.max ?? c.min, 120, 900, 'Allure (s/km)'); return { genre: 'allure', min: Math.min(a, b), max: Math.max(a, b) }; }
+  throw new Error(`Cible inconnue : « ${texte(c.genre, 20)} ».`);
+}
+const etape = (e) => { if (e?.mesure !== 'temps' && e?.mesure !== 'distance') throw new Error('Étape : « mesure » doit être « temps » ou « distance ».'); return { mesure: e.mesure, valeur: e.mesure === 'temps' ? nombre(e.valeur, 5, 28800, 'Durée (s)') : nombre(e.valeur, 50, 100000, 'Distance (m)'), cible: cible(e.cible), lap: !!e.lap }; };
+function exo(x) {
+  const connu = x?.exo && exercice(x.exo); if (!connu && !texte(x?.nom)) throw new Error(`Exercice inconnu : « ${texte(x?.exo, 40)} ».`);
+  return { ...(connu ? { exo: x.exo } : { nom: texte(x.nom, 80) }), series: nombre(x.series ?? 3, 1, 20, 'Séries'), reps: texte(x.reps, 40) || '10', charge: texte(x.charge, 40), rir: texte(x.rir, 10), repos: nombre(x.repos ?? 90, 0, 900, 'Repos (s)'), note: texte(x.note, 300) };
+}
+export function verifierSeance(s) {
+  if (!s || typeof s !== 'object') throw new Error('Séance illisible.');
+  if (s.sport !== 'course' && s.sport !== 'muscu') throw new Error('Séance : « sport » doit être « course » ou « muscu ».');
+  if (!dateValide(s.date)) throw new Error(`Date invalide : « ${texte(s.date, 20)} ».`);
+  const o = { id: texte(s.id, 40) || id(), sport: s.sport, date: s.date, heure: heureValide(s.heure) ? s.heure : '', titre: texte(s.titre, 120) || 'Séance', note: texte(s.note, 1500), prioritaire: !!s.prioritaire };
+  o.blocs = liste(s.blocs, 30, 'Blocs').map((b) => s.sport === 'course'
+    ? { nom: texte(b?.nom, 60) || 'Bloc', fois: nombre(b?.fois ?? 1, 1, 50, 'Répétitions'), etapes: liste(b?.etapes, 20, 'Étapes').map(etape) }
+    : { nom: texte(b?.nom, 60) || 'Bloc', exos: liste(b?.exos, 20, 'Exercices').map(exo) });
+  return o;
+}
+const borne = (v, min, max) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.min(max, Math.max(min, Number(v))));
+export function verifierRetour(r) {
+  if (!r || typeof r !== 'object') return null;
+  const series = {}; for (const [k, l] of Object.entries(r.series || {}).slice(0, 60)) if (/^\d+\.\d+$/.test(k) && Array.isArray(l)) series[k] = l.slice(0, 20).map((q) => (q ? { reps: texte(q.reps, 12), charge: texte(q.charge, 12), fait: !!q.fait } : null));
+  return { fait: !!r.fait, le: texte(r.le, 30), effort: borne(r.effort, 0, 10), douleur: borne(r.douleur, 0, 10), commentaire: texte(r.commentaire, 1000), series, version: r.version === 'salle' || r.version === 'calisthenie' ? r.version : '' };
+}
+export function verifierAllures(a) {
+  const o = {}; for (const z of Object.keys(ZONES)) { const v = a?.[z]; if (Array.isArray(v) ? v.length === 2 && v.every((x) => x >= 120 && x <= 900) : v >= 120 && v <= 900) o[z] = Array.isArray(v) ? [Math.min(...v), Math.max(...v)] : Math.round(v); } return o;
+}
