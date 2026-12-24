@@ -1,32 +1,42 @@
 // Point d'entrée : choix de l'espace, navigation, écrans.
 import * as coach from './coach.js';
 import * as moi from './athlete.js';
-import { essayer, message } from './commun.js';
+import { essayer, fenetre, message } from './commun.js';
+import { icone } from './icones.js';
 import { alerte, charger, etat, sauver, surChangement } from './stockage.js';
 import { h } from './outils.js';
 
-const MENUS = { coach: [['agenda', '📅', 'Agenda'], ['athletes', '👥', 'Athlètes'], ['exercices', '🏋️', 'Exercices'], ['reglages', '⚙️', 'Réglages']], moi: [['jour', '⭐', 'Aujourd’hui'], ['agenda', '📅', 'Agenda'], ['exercices', '🏋️', 'Exercices']] };
+const MENUS = { coach: [['agenda', 'Agenda'], ['athletes', 'Athlètes'], ['exercices', 'Exercices'], ['reglages', 'Réglages']], moi: [['jour', 'Séances'], ['agenda', 'Agenda'], ['exercices', 'Exercices']] };
 const ECRANS = {
   coach: { agenda: () => coach.ecranAgenda(afficher), athletes: coach.ecranAthletes, athlete: (i) => coach.ecranAthlete(i, afficher), exercices: coach.ecranBibliotheque, reglages: () => coach.ecranReglages(afficher), seance: (i) => coach.ecranSeance(i, afficher) },
-  moi: { jour: () => moi.ecranJour(afficher), agenda: () => moi.ecranAgenda(afficher), exercices: moi.ecranExercices, seance: (i) => moi.ecranSeance(i, afficher) },
+  moi: { jour: () => moi.ecranJour(afficher), agenda: () => moi.ecranAgenda(afficher), exercices: moi.ecranExercices, seance: (i) => moi.ecranSeance(i, afficher), faire: (i) => moi.ecranFaire(i, afficher) },
 };
 const racine = document.getElementById('appli');
 const choisirEspace = (e) => { etat.espace = e; sauver(); location.hash = e === 'coach' ? '/coach/agenda' : '/moi/jour'; };
-const bienvenue = () => h('main', { class: 'choix' }, h('h1', {}, 'Coach sport'), h('p', {}, 'Tu utilises cet appareil pour…'), h('div', { class: 'grands' }, h('button', { onclick: () => choisirEspace('coach') }, '📋 Entraîner', h('small', {}, 'Je prépare des séances pour moi ou pour d’autres')), h('button', { onclick: () => choisirEspace('athlete') }, '🏅 M’entraîner', h('small', {}, 'Je reçois et je suis mes séances'))));
+const bienvenue = () => h('main', { class: 'choix' }, h('h1', {}, 'Coach sport'), h('div', { class: 'grands' }, h('button', { onclick: () => choisirEspace('coach') }, 'Entraîner', h('small', {}, 'Je prépare des séances')), h('button', { onclick: () => choisirEspace('athlete') }, 'M’entraîner', h('small', {}, 'Je suis mes séances'))));
 
-let dernier = '';
+// Menu « … » : changer d'espace, et les actions rares.
+function ouvrirMenu(espace) {
+  const f = fenetre('Menu', h('div', { class: 'menu' }, [...(espace === 'moi' ? moi.menu(afficher) : []), ['echange', espace === 'moi' ? 'Passer à l’espace coach' : 'Passer à l’espace athlète', () => choisirEspace(espace === 'moi' ? 'coach' : 'athlete')]].map(([ic, n, agir, inactif]) => h('button', { disabled: !!inactif, onclick: () => { f.fermer(); agir(); } }, icone(ic), n))));
+}
+let dernier = '', affiche = '';
 function afficher() {
-  const [, espace, page, i] = location.hash.replace(/^#/, '').split('/');
+  const [, espace, nomEcran, i] = location.hash.replace(/^#/, '').split('/');
   if (espace === 'recevoir') { const code = location.hash; history.replaceState(null, '', '#/' + (etat.espace === 'coach' ? 'coach/agenda' : 'moi/jour')); afficher(); essayer(() => moi.recevoir(code, afficher))(); return; }
   if (!MENUS[espace]) { if (etat.espace) location.replace('#/' + (etat.espace === 'coach' ? 'coach/agenda' : 'moi/jour')); else racine.replaceChildren(bienvenue()); return; }
-  const ecran = Object.hasOwn(ECRANS[espace], page || '') ? page : MENUS[espace][0][0], actif = { seance: espace === 'coach' ? 'agenda' : 'jour', athlete: 'athletes' }[ecran] || ecran, cle = `${espace}/${ecran}/${i || ''}`, defile = cle === dernier ? scrollY : 0;
-  if (cle !== dernier) { moi.arreterRepos(); moi.relacherEcran(); document.querySelectorAll('dialog[open]').forEach((d) => d.close()); } dernier = cle;
+  const ecran = Object.hasOwn(ECRANS[espace], nomEcran || '') ? nomEcran : MENUS[espace][0][0], actif = { seance: espace === 'coach' ? 'agenda' : 'jour', athlete: 'athletes', faire: 'jour' }[ecran] || ecran, cle = `${espace}/${ecran}/${i || ''}`, defile = cle === dernier ? scrollY : 0;
+  if (cle !== dernier) { moi.quitterEcran(); document.querySelectorAll('dialog[open]').forEach((d) => d.close()); } dernier = cle;
   let contenu; try { contenu = ECRANS[espace][ecran](i); } catch (e) { console.error(e); contenu = h('p', { class: 'vide' }, `Cet écran n’a pas pu s’afficher : ${e.message}`); }
-  racine.replaceChildren(h('header', {}, h('b', { class: 'marqueappli' }, 'Coach sport'), h('div', { class: 'segments' }, [['coach', 'Coach'], ['moi', 'Athlète']].map(([k, n]) => h('button', { class: k === espace ? 'actif' : '', onclick: () => choisirEspace(k === 'coach' ? 'coach' : 'athlete') }, n)))),
-    h('nav', { 'aria-label': 'Menu' }, MENUS[espace].map(([k, ic, n]) => h('a', { href: `#/${espace}/${k}`, class: k === actif ? 'actif' : '', 'aria-current': k === actif ? 'page' : null }, h('span', { 'aria-hidden': 'true' }, ic), n))), h('main', {}, contenu));
+  const plein = ecran === 'faire', change = cle !== affiche, page = plein ? [h('main', { class: 'plein' }, contenu)] : [
+    h('header', {}, h('b', { class: 'marqueappli' }, 'Coach sport'), h('button', { class: 'rond', 'aria-label': 'Menu', onclick: () => ouvrirMenu(espace) }, icone('menu'))),
+    h('nav', { 'aria-label': 'Menu' }, MENUS[espace].map(([k, n]) => h('a', { href: `#/${espace}/${k}`, class: k === actif ? 'actif' : '', 'aria-current': k === actif ? 'page' : null }, icone(k), h('span', {}, n)))), h('main', { class: change ? 'entre' : '' }, contenu)];
+  affiche = cle; racine.replaceChildren(...page);
   scrollTo(0, defile);
 }
 charger(); if (alerte) message(alerte, true);
 addEventListener('hashchange', afficher); surChangement(afficher); afficher();
 // Hors connexion : jamais actif sur le serveur de travail, pour toujours voir les derniers fichiers (sauf ?hors-ligne=1).
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
+  if (!document.querySelector('dialog[open]') && !/\/(faire|coach\/(seance|athlete))\//.test(location.hash)) location.reload();   // nouvelle version reçue : affichée tout de suite, sauf si une saisie est en cours
+});
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || /[?&]hors-ligne=1/.test(location.search))) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Mode hors connexion indisponible', e));

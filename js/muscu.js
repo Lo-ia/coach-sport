@@ -6,8 +6,29 @@ export const nomExo = (x) => exercice(x.exo)?.nom || x.nom || 'Exercice';
 export const equivalent = (id) => exercice(exercice(id)?.paire) || null;
 export const FAMILLES = { salle: 'Salle', calisthenie: 'Calisthénie' };
 
-// Version maison (ou salle) d'une séance : chaque exercice de l'autre famille est remplacé par son équivalent ; la charge ne se transpose pas.
-export function basculer(x, famille) { const e = exercice(x.exo); return !e || e.famille === famille || !equivalent(x.exo) ? x : { ...x, exo: e.paire, charge: '' }; }
+// Exercices tenus (en secondes) et leurs équivalents en répétitions : la dose ne se transpose pas d'un genre à l'autre. Doses du programme d'origine, sinon usage d'entraîneur.
+const TENUS = ['equilibre-mur', 'planche', 'planche-laterale', 'copenhagen'];
+const DOSES = { 'equilibre-mur': '30-45 s', planche: '30-45 s', 'planche-laterale': '30-45 s', copenhagen: '8-12 s', 'elevation-laterale': '12-20', roulette: '8-12', pallof: '10-12', 'adducteurs-machine': '12-15' };
+const COTES = { 'souleve-une-jambe': 'par jambe', 'pont-une-jambe': 'par jambe', 'fente-bulgare': 'par jambe', 'fente-bulgare-halteres': 'par jambe', 'mollets-un-pied': 'par jambe', 'rowing-un-bras': 'par bras', 'rowing-archer': 'par bras', 'planche-laterale': 'par côté', pallof: 'par côté', copenhagen: 'par côté' };
+export const tenu = (x) => /\d\s*s\b/i.test(x.reps || '');
+// Version maison (ou salle) d'une séance : chaque exercice de l'autre famille est remplacé par son équivalent ; ni la charge ni la consigne propre à l'exercice ne se transposent.
+export function basculer(x, famille) {
+  const e = exercice(x.exo); if (!e || e.famille === famille || !equivalent(x.exo)) return x;
+  const y = { ...x, exo: e.paire, charge: '' }; if (x.note) y.note = '';
+  if (x.reps) y.reps = [TENUS.includes(e.paire) !== TENUS.includes(x.exo) ? DOSES[e.paire] : x.reps.replace(/ par (jambe|bras|côté)$/, ''), COTES[e.paire]].filter(Boolean).join(' ');
+  return y;
+}
+export const blocsVus = (s) => (s.retour?.version ? s.blocs.map((b) => ({ ...b, exos: b.exos.map((x) => basculer(x, s.retour.version)) })) : s.blocs);
+// Famille principale d'une séance : dit si elle est prévue en salle ou sans machine.
+export function familleDe(s) { const l = s.blocs.flatMap((b) => b.exos).map((x) => exercice(x.exo)?.famille); return l.filter((f) => f === 'salle').length * 2 > l.length ? 'salle' : 'calisthenie'; }
+// Ordre des séries pendant la séance : dans un bloc on alterne les exercices, tour après tour.
+export const ordreSeries = (blocs) => blocs.flatMap((b, ib) => Array.from({ length: Math.max(...b.exos.map((x) => x.series)) }, (_, n) => b.exos.flatMap((x, ie) => (n < x.series ? [{ ib, ie, n, x, cle: `${ib}.${ie}` }] : []))).flat());
+// Ce qui a été noté la dernière fois sur cet exercice, pour pré-remplir : la même série, sinon la dernière notée.
+export function derniereFois(seances, s, exo, n) {
+  for (const p of seances.filter((q) => q.sport === 'muscu' && q.id !== s.id && q.date <= s.date && q.retour).sort((a, b) => b.date.localeCompare(a.date)))
+    for (const [ib, b] of blocsVus(p).entries()) for (const [ie, x] of b.exos.entries()) if (x.exo === exo) { const l = p.retour.series?.[`${ib}.${ie}`] || [], q = l[n]?.fait ? l[n] : l.findLast((z) => z?.fait); if (q) return q; }
+  return null;
+}
 
 // Durée estimée : 4 s par répétition (ou la durée tenue), plus le repos, plus 6 min d'échauffement. Un ordre de grandeur, pas une mesure.
 export function dureeMuscu(seance) {

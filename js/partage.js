@@ -17,21 +17,23 @@ export async function decoder(t) {
   } catch { throw new Error('Lien incomplet ou abîmé.'); }
 }
 
+// Programme complet d'une personne qui se coache elle-même : pour le passer d'un appareil à l'autre. Il va dans l'espace coach et s'affiche aussi dans l'espace athlète.
+export const paquetProgramme = (a, seances) => ({ ...paquetSeances(a, seances, '', seances.map((s) => s.date).sort()[0] || '', seances.map((s) => s.date).sort().at(-1) || ''), type: 'programme', objectif: a.objectif || '', chrono5: a.chrono5 || '' });
 const propre = ({ id, sport, date, heure, titre, note, prioritaire, blocs }) => ({ id, sport, date, heure, titre, note, prioritaire, blocs });
 export const paquetSeances = (athlete, seances, coach = '', du = '', au = '') => ({ v: 1, type: 'seances', coach, du, au, athlete: { id: athlete.id, prenom: athlete.nom }, allures: athlete.allures || {}, seances: seances.map(propre) });
 export const paquetRetour = (athlete, seances) => ({ v: 1, type: 'retour', athlete: { id: athlete.id, prenom: athlete.prenom }, retours: seances.filter((s) => s.retour).map((s) => ({ id: s.id, date: s.date, titre: s.titre, retour: s.retour })) });
 export function verifierPaquet(p) {
   if (p?.v !== 1) throw new Error('Ce lien vient d’une autre version de l’appli.');
   const t = (x, n) => String(x ?? '').slice(0, n), athlete = { id: t(p.athlete?.id, 40), prenom: t(p.athlete?.prenom, 60) };
-  if (p.type === 'seances') return { type: 'seances', coach: t(p.coach, 60), du: dateValide(p.du) ? p.du : '', au: dateValide(p.au) ? p.au : '', athlete, allures: verifierAllures(p.allures), seances: (Array.isArray(p.seances) ? p.seances : []).slice(0, 400).map(verifierSeance) };
+  if (p.type === 'seances' || p.type === 'programme') return { type: p.type, ...(p.type === 'programme' ? { objectif: t(p.objectif, 300), chrono5: t(p.chrono5, 10) } : {}), coach: t(p.coach, 60), du: dateValide(p.du) ? p.du : '', au: dateValide(p.au) ? p.au : '', athlete, allures: verifierAllures(p.allures), seances: (Array.isArray(p.seances) ? p.seances : []).slice(0, 400).map(verifierSeance) };
   if (p.type === 'retour') return { type: 'retour', athlete, retours: (Array.isArray(p.retours) ? p.retours : []).slice(0, 400).map((r) => ({ id: t(r.id, 40), date: t(r.date, 10), titre: t(r.titre, 120), retour: verifierRetour(r.retour) })).filter((r) => r.id && r.retour) };
-  throw new Error('Lien inconnu.');
+  throw new Error('Lien non reconnu : ferme l’appli, rouvre-la pour la mettre à jour, puis réessaie.');
 }
 export const lien = async (paquet, base) => `${base}#/recevoir/${await coder(paquet)}`;
 export const lireLien = async (t) => verifierPaquet(await decoder((/#\/recevoir\/([\w-]+)/.exec(t) || [, t.trim()])[1]));
 // Séances reçues : elles remplacent celles de la même période ; ce que l'athlète a déjà noté est toujours gardé.
 export function fusionner(anciennes, p) {
   const recues = new Map(p.seances.map((s) => [s.id, s])), dedans = (s) => p.du && p.au && s.date >= p.du && s.date <= p.au;
-  const gardees = anciennes.filter((s) => !recues.has(s.id) && (s.retour || !dedans(s))), notes = new Map(anciennes.filter((s) => s.retour).map((s) => [s.id, s.retour]));
-  return [...gardees, ...p.seances.map((s) => (notes.has(s.id) ? { ...s, retour: notes.get(s.id) } : s))].sort((a, b) => a.date.localeCompare(b.date));
+  const gardees = anciennes.filter((s) => !recues.has(s.id) && (s.retour || !dedans(s))), envois = new Map(anciennes.filter((s) => s.intervals).map((s) => [s.id, s.intervals])), notes = new Map(anciennes.filter((s) => s.retour).map((s) => [s.id, s.retour]));
+  return [...gardees, ...p.seances.map((s) => { const x = envois.get(s.id); return { ...s, ...(notes.has(s.id) ? { retour: notes.get(s.id) } : {}), ...(x ? { intervals: x } : {}) }; })].sort((a, b) => a.date.localeCompare(b.date));
 }

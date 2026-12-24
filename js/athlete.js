@@ -1,74 +1,119 @@
-// Espace athlète : séance du jour, agenda, suivi des séries, ressenti, retour au coach.
-import { cibleTexte, mesureTexte } from './course.js';
-import { FAMILLES, basculer, equivalent, exercice, nomExo } from './muscu.js';
-import { EFFORTS, agenda, agendaVue, bibliotheque, confirmer, essayer, fenetre, fenetrePartage, message, ouvrirExercice, telecharger } from './commun.js';
+// Espace athlète : une journée à la fois. L'essentiel d'abord, le détail quand on touche.
+import { cibleTexte, essentiel, mesureTexte, profil } from './course.js';
+import { blocsVus, equivalent, exercice, familleDe, nomExo } from './muscu.js';
+import { EFFORTS, agenda, agendaVue, bibliotheque, confirmer, essayer, fenetre, fenetrePartage, message, ouvrirExercice, telecharger, vignette } from './commun.js';
 import { dureeSeance, fichierIcs } from './agenda.js';
+import { ecranGuide, quitterGuide } from './guide.js';
+import { icone } from './icones.js';
 import { fusionner, lien, lireLien, paquetRetour } from './partage.js';
 import { etat, monEspace, sauver } from './stockage.js';
-import { aujourdhui, dureeTexte, h, jourTexte, plusJours } from './outils.js';
+import { JOURS, aujourdhui, dureeTexte, h, id, jourTexte, lireDate, lundiDe, plusJours } from './outils.js';
 
 const aller = (r) => { location.hash = r; };
-const marque = (s) => (s.retour?.fait ? ['✓ faite', 'ok'] : s.date < aujourdhui() ? ['non notée', ''] : null);
+const tri = (l) => [...l].sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
+const marque = (s) => (s.retour?.fait ? ['faite', 'ok'] : null);
+let jourVu = '';
 
-function coller(rafraichir) { const z = h('textarea', { rows: 4, placeholder: 'https://…', 'aria-label': 'Lien reçu' }), f = fenetre('Coller un lien reçu', [h('p', {}, 'Colle ici le lien envoyé par ton coach.'), z, h('div', { class: 'actions' }, h('button', { class: 'principal', onclick: essayer(async () => { await recevoir(z.value, rafraichir); f.fermer(); }) }, 'Ajouter'))]); }
+// ---------- Liens reçus ----------
+function coller(rafraichir) { const z = h('textarea', { rows: 4, placeholder: 'https://…', 'aria-label': 'Lien reçu' }), f = fenetre('Coller un lien reçu', [z, h('div', { class: 'actions' }, h('button', { class: 'principal', onclick: essayer(async () => { await recevoir(z.value, rafraichir); f.fermer(); }) }, 'Ajouter'))]); }
 export async function recevoir(texte, rafraichir) {
-  const p = await lireLien(texte);
+  const p = await lireLien(texte), n = p.seances?.length, combien = `${n} séance${n > 1 ? 's' : ''}`;
   if (p.type === 'retour') {
     const l = p.retours.map((r) => [etat.coach.seances.find((s) => s.id === r.id && s.athlete === p.athlete.id), r]).filter(([s]) => s); if (!l.length) throw new Error('Ce retour ne correspond à aucune séance de cet appareil. Ouvre-le sur l’appareil du coach.');
     l.forEach(([s, r]) => { s.retour = r.retour; }); etat.espace = 'coach'; etat.coach.choisi = p.athlete.id; sauver(); agendaVue.jour = l.at(-1)[0].date; message(`Retour de ${p.athlete.prenom} : ${l.length} séance${l.length > 1 ? 's' : ''} mise${l.length > 1 ? 's' : ''} à jour.`); aller('/coach/agenda'); return rafraichir();
   }
+  if (!n) throw new Error('Ce lien ne contient aucune séance.');
+  if (p.type === 'programme') return recevoirProgramme(p, combien, rafraichir);
   const m = etat.moi; if (monEspace().direct) throw new Error('Sur cet appareil, tes séances viennent déjà de l’espace coach.');
   if (m.athlete && m.athlete.id !== p.athlete.id) { if (!(await confirmer('Changer de personne ?', `Cet appareil contient les séances de ${m.athlete.prenom}. Le lien est pour ${p.athlete.prenom}. Continuer remplace tout, y compris les séances notées.`, 'Remplacer', true))) return; m.seances = []; }
-  Object.assign(m, { athlete: p.athlete, coach: p.coach, allures: p.allures, seances: fusionner(m.seances, p) }); etat.espace = 'athlete'; sauver();
-  message(`${p.seances.length} séance${p.seances.length > 1 ? 's' : ''} ajoutée${p.seances.length > 1 ? 's' : ''} à ton agenda.`); aller('/moi/jour'); rafraichir();
+  Object.assign(m, { athlete: p.athlete, coach: p.coach, allures: p.allures, seances: fusionner(m.seances, p) }); etat.espace = 'athlete'; jourVu = ''; sauver();
+  message(`${combien} ajoutée${n > 1 ? 's' : ''} à ton agenda.`); aller('/moi/jour'); rafraichir();
+}
+// Programme de quelqu'un qui se coache lui-même : visible et modifiable dans l'espace coach, à suivre dans l'espace athlète.
+async function recevoirProgramme(p, combien, rafraichir) {
+  const C = etat.coach, autre = C.athletes.find((a) => a.moi), a = C.athletes.find((x) => x.id === p.athlete.id) || autre;
+  if (!(await confirmer('Ajouter ce programme ?', `${combien}, du ${jourTexte(p.du)} au ${jourTexte(p.au)}. ${a ? 'Tes séances prévues sur cette période sont remplacées ; celles déjà notées sont gardées.' : 'Tu pourras tout modifier dans l’espace coach.'}${etat.moi.seances.length ? ' Les séances reçues d’un autre coach ne s’afficheront plus.' : ''}`, 'Ajouter'))) return;
+  const cible = a || { id: p.athlete.id || id(), notes: '', intervals: '' }; Object.assign(cible, { nom: p.athlete.prenom || cible.nom || 'Moi', objectif: p.objectif, chrono5: p.chrono5, allures: p.allures, moi: true });
+  if (!a) C.athletes.push(cible); C.athletes.forEach((x) => { if (x !== cible) x.moi = false; });
+  C.seances = [...C.seances.filter((s) => s.athlete !== cible.id), ...fusionner(C.seances.filter((s) => s.athlete === cible.id), p).map((s) => ({ ...s, athlete: cible.id }))];
+  C.choisi = cible.id; etat.espace = 'athlete'; jourVu = ''; sauver(); message('Programme ajouté.'); aller('/moi/jour'); rafraichir();
 }
 
-const carte = (s, allures) => h('button', { class: `carte grande ${s.sport}`, onclick: () => aller('/moi/seance/' + s.id) }, h('b', {}, s.sport === 'course' ? '🏃 ' : '💪 ', s.titre), h('small', {}, [s.heure, dureeTexte(dureeSeance(s, allures)), s.prioritaire && 'prioritaire'].filter(Boolean).join(' · ')), s.note && h('span', {}, s.note), marque(s) && h('small', { class: 'marque ' + marque(s)[1] }, marque(s)[0]));
-// Sur téléphone, l'appli installée garde mieux ses données ; sur iPhone, elle a sa propre mémoire : l'installer d'abord, coller le lien ensuite.
-const conseil = () => matchMedia('(max-width: 799px)').matches && !matchMedia('(display-mode: standalone)').matches && h('p', { class: 'consigne' }, h('small', {}, 'Conseil : dans le menu du navigateur, choisis « Ajouter à l’écran d’accueil », puis ouvre l’appli depuis son icône. Sur iPhone, colle ensuite ton lien dans l’appli.'));
-const sansSeance = (rafraichir) => h('section', { class: 'carte accueil' }, h('h2', {}, 'Bienvenue'), h('p', {}, 'Tes séances arrivent par un lien envoyé par ton coach. Ouvre-le sur ce téléphone, ou colle-le ici.'), h('button', { class: 'principal', onclick: () => coller(rafraichir) }, 'Coller un lien reçu'), conseil());
+// ---------- Accueil : la semaine en haut, la séance du jour dessous ----------
+const sousTitre = (s, allures) => { if (s.sport === 'course') { const e = essentiel(s, allures); return e.allure || e.gros; } const n = s.blocs.reduce((t, b) => t + b.exos.length, 0); return `${n} exercice${n > 1 ? 's' : ''}`; };
+function carte(s, allures) {
+  const faite = s.retour?.fait, visuel = s.sport === 'course' ? graphique(s, allures) : h('div', { class: 'apercu' }, s.blocs.flatMap((b) => b.exos).filter((x) => exercice(x.exo)).slice(0, 4).map((x) => vignette(x.exo)));
+  return h('button', { class: `vedette ${s.sport}${faite ? ' faite' : ''}`, onclick: () => aller('/moi/seance/' + s.id) },
+    h('span', { class: 'genre' }, icone(faite ? 'fait' : s.sport), faite ? 'Faite' : s.sport === 'course' ? 'Course' : familleDe(s) === 'salle' ? 'Salle' : 'Calisthénie'),
+    h('b', {}, s.titre), h('span', { class: 'infos' }, sousTitre(s, allures), ' · ', dureeTexte(dureeSeance(s, allures))), visuel);
+}
+const conseil = () => matchMedia('(max-width: 799px)').matches && !matchMedia('(display-mode: standalone)').matches && h('p', { class: 'aide' }, 'Astuce : « Ajouter à l’écran d’accueil » dans le menu du navigateur, puis ouvre l’appli par son icône. Sur iPhone, colle ensuite ton lien dans l’appli.');
+const sansSeance = (rafraichir) => h('section', { class: 'accueil' }, h('h1', {}, 'Bienvenue'), h('p', {}, 'Tes séances arrivent par un lien envoyé par ton coach.'), h('button', { class: 'principal', onclick: () => coller(rafraichir) }, 'Coller un lien reçu'), conseil());
 
 export function ecranJour(rafraichir) {
   const E = monEspace(); if (!E.seances.length) return sansSeance(rafraichir);
-  const j = aujourdhui(), tri = [...E.seances].sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure)), duJour = tri.filter((s) => s.date === j), suite = tri.filter((s) => s.date > j && s.date <= plusJours(j, 7)).slice(0, 5), retards = tri.filter((s) => s.date < j && s.date >= plusJours(j, -3) && !s.retour);
-  return h('div', {}, h('h2', {}, `Bonjour ${E.athlete.prenom}`), h('h3', {}, `Aujourd’hui, ${jourTexte(j)}`), duJour.length ? duJour.map((s) => carte(s, E.allures)) : h('p', { class: 'vide' }, 'Rien de prévu : repos.'),
-    retards.length > 0 && [h('h3', {}, 'À noter'), retards.map((s) => [h('small', {}, jourTexte(s.date)), carte(s, E.allures)])], suite.length > 0 && [h('h3', {}, 'Ensuite'), suite.map((s) => [h('small', {}, jourTexte(s.date)), carte(s, E.allures)])], actions(E, rafraichir), !E.direct && conseil());
+  const l = tri(E.seances), j = aujourdhui(); jourVu ||= j;
+  const premier = lundiDe([l[0].date, j].sort()[0]), dernier = lundiDe([l.at(-1).date, j].sort()[1]), debut = premier < plusJours(lundiDe(j), -84) ? plusJours(lundiDe(j), -84) : premier, semaines = []; for (let d = debut; d <= dernier && semaines.length < 60; d = plusJours(d, 7)) semaines.push(d);
+  const titre = h('h1'), sous = h('p', { class: 'date' }), contenu = h('div', { class: 'journee' }), boutons = new Map();
+  const but = l.find((s) => s.date >= j && s.sport === 'course' && /^course\b/i.test(s.titre)), reste = but && Math.round((lireDate(but.date) - lireDate(j)) / 864e5);
+  function montrer(d) {
+    jourVu = d; for (const [k, b] of boutons) { b.classList.toggle('choisi', k === d); b.setAttribute('aria-pressed', k === d); }
+    const duJour = l.filter((s) => s.date === d), ecart = Math.round((lireDate(d) - lireDate(j)) / 864e5), prochaine = l.find((s) => s.date > d);
+    titre.textContent = { 0: 'Aujourd’hui', 1: 'Demain', '-1': 'Hier' }[ecart] || jourTexte(d).replace(/^./, (x) => x.toUpperCase()).replace(/ \d.*$/, ''); sous.textContent = jourTexte(d);
+    contenu.replaceChildren(...(duJour.length ? duJour.map((s) => carte(s, E.allures)) : [h('div', { class: 'repos-jour' }, h('b', {}, 'Repos'), prochaine && h('button', { class: 'discret', onclick: () => { montrer(prochaine.date); boutons.get(prochaine.date)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } }, `Prochaine séance ${jourTexte(prochaine.date)}`))]));
+    contenu.classList.remove('entre'); void contenu.offsetWidth; contenu.classList.add('entre');
+  }
+  const bande = h('div', { class: 'bande' }, semaines.map((d0) => h('div', { class: 'sept' }, JOURS.map((nom, i) => { const d = plusJours(d0, i), b = h('button', { class: d === j ? 'cejour' : '', 'aria-label': jourTexte(d), onclick: () => montrer(d) }, h('small', {}, nom[0].toUpperCase()), h('b', {}, lireDate(d).getDate()), h('span', { class: 'points-jour' }, l.filter((s) => s.date === d).map((s) => h('i', { class: s.sport + (s.retour?.fait ? ' fait' : '') })))); boutons.set(d, b); return b; }))));
+  montrer(boutons.has(jourVu) ? jourVu : j); requestAnimationFrame(() => { bande.scrollLeft = bande.clientWidth * Math.max(0, semaines.indexOf(lundiDe(jourVu))); });
+  return h('div', { class: 'accueil-jour' }, h('div', { class: 'titre-jour' }, h('div', {}, sous, titre), reste > 0 && h('span', { class: 'compte' }, h('b', {}, `J-${reste}`), h('small', {}, 'course'))), bande, contenu);
 }
-const actions = (E, rafraichir) => h('div', { class: 'ligne pied' }, !E.direct && [h('button', { class: 'principal', disabled: !E.seances.some((s) => s.retour), onclick: () => envoyerRetour(E) }, 'Envoyer mon retour au coach'), h('button', { onclick: () => coller(rafraichir) }, 'Coller un lien reçu')],
-  h('button', { onclick: () => { const l = E.seances.filter((s) => s.date >= aujourdhui()); if (!l.length) return message('Aucune séance à venir.', true); telecharger('mes-seances.ics', fichierIcs(l, E.allures, 'Mes entraînements'), 'text/calendar'); } }, 'Ajouter à mon agenda (.ics)'));
-const envoyerRetour = essayer(async (E) => { const l = E.seances.filter((s) => s.retour && s.date >= plusJours(aujourdhui(), -28)); fenetrePartage('Envoyer mon retour', `Séances notées des 4 dernières semaines (${l.length}) : efforts, douleurs, commentaires et charges. Envoie ce lien à ton coach seulement.`, await lien(paquetRetour(E.athlete, l), location.href.split('#')[0]), 'Mon retour de séances'); });
 
-export function ecranAgenda(rafraichir) { const E = monEspace(); return h('div', {}, agenda({ seances: E.seances, allures: E.allures, ouvrir: (s) => aller('/moi/seance/' + s.id), marque, rafraichir }), actions(E, rafraichir)); }
-export const ecranExercices = () => h('div', {}, h('h2', {}, 'Exercices'), bibliotheque());
-
-// ---------- Chrono de repos ----------
-let repos = null;
-export function arreterRepos() { clearInterval(repos?.i); repos?.barre.remove(); repos = null; }
-function lancerRepos(s) {
-  arreterRepos(); if (!s) return; let fin = Date.now() + s * 1000; const temps = h('b'), barre = h('div', { class: 'repos', role: 'timer' }, 'Repos ', temps, h('button', { onclick: () => { fin += 30000; maj(); } }, '+30 s'), h('button', { onclick: arreterRepos }, 'Passer'));
-  const maj = () => { const r = Math.ceil((fin - Date.now()) / 1000); temps.textContent = r > 0 ? `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}` : 'terminé'; if (r <= 0) { navigator.vibrate?.([200, 100, 200]); clearInterval(repos.i); setTimeout(() => { if (repos?.barre === barre) arreterRepos(); }, 4000); } };
-  document.body.append(barre); repos = { barre, i: setInterval(maj, 250) }; maj();
+// Actions rares, rangées dans le menu.
+export function menu(rafraichir) {
+  const E = monEspace(), l = [
+    !E.direct && ['envoyer', 'Envoyer mon retour au coach', () => envoyerRetour(E), !E.seances.some((s) => s.retour)], ['coller', 'Coller un lien reçu', () => coller(rafraichir)],
+    ['agenda', 'Copier dans mon agenda (.ics)', () => { const a = E.seances.filter((s) => s.date >= aujourdhui()); if (!a.length) return message('Aucune séance à venir.', true); telecharger('mes-seances.ics', fichierIcs(a, E.allures, 'Mes entraînements'), 'text/calendar'); }]];
+  return l.filter(Boolean);
 }
-let ecran = null; export const relacherEcran = () => { ecran?.release?.().catch(() => {}); ecran = null; };
+const envoyerRetour = essayer(async (E) => { const l = E.seances.filter((s) => s.retour && s.date >= plusJours(aujourdhui(), -28)); fenetrePartage('Envoyer mon retour', `${l.length} séance${l.length > 1 ? 's' : ''} notée${l.length > 1 ? 's' : ''} sur 4 semaines : efforts, douleurs, commentaires et charges. Pour ton coach seulement.`, await lien(paquetRetour(E.athlete, l), location.href.split('#')[0]), 'Mon retour de séances'); });
 
-// ---------- Une séance ----------
+export function ecranAgenda(rafraichir) { const E = monEspace(); return agenda({ seances: E.seances, allures: E.allures, ouvrir: (s) => aller('/moi/seance/' + s.id), marque, rafraichir }); }
+export const ecranExercices = () => bibliotheque();
+
+// ---------- Une séance : le résumé ----------
+let ecran = null;
+const garderEcran = () => navigator.wakeLock?.request('screen').then((x) => { ecran?.release?.().catch(() => {}); ecran = x; }).catch(() => {});   // l'écran reste allumé pendant la séance
+export function quitterEcran() { quitterGuide(); ecran?.release?.().catch(() => {}); ecran = null; }
+const nouveauRetour = () => ({ fait: false, le: '', effort: null, douleur: null, commentaire: '', series: {}, version: '' });
+const graphique = (s, allures) => h('div', { class: 'profil', 'aria-hidden': 'true' }, profil(s, allures).map((e) => { const i = h('i'); i.style.flexGrow = Math.max(12, e.s); i.style.height = `${Math.round(e.force * 100)}%`; if (e.force > 0.4) i.className = 'vif'; return i; }));
+
 export function ecranSeance(i, rafraichir) {
   const E = monEspace(), s = E.seances.find((x) => x.id === i); if (!s) return h('p', { class: 'vide' }, 'Séance introuvable.');
-  navigator.wakeLock?.request('screen').then((x) => { relacherEcran(); ecran = x; }).catch(() => {});   // l'écran reste allumé pendant la séance
-  const r = () => (s.retour ||= { fait: false, le: '', effort: null, douleur: null, commentaire: '', series: {}, version: '' });
-  const parties = s.sport === 'course' ? s.blocs.map((b) => h('section', { class: 'carte' }, h('h3', {}, b.fois > 1 ? `${b.fois} × ${b.nom}` : b.nom), b.etapes.map((e) => h('p', { class: 'etapelue' }, h('b', {}, mesureTexte(e)), ' ', cibleTexte(e.cible, E.allures), e.lap && h('small', {}, ' · appuie sur LAP pour finir'))))) : seriesMuscu();
-  function seriesMuscu() {
-    const version = s.retour?.version || '', bascule = s.blocs.some((b) => b.exos.some((x) => equivalent(x.exo)));
-    return [bascule && h('div', { class: 'ligne' }, 'Je m’entraîne : ', h('div', { class: 'segments' }, [['', 'Comme prévu'], ['salle', 'En salle'], ['calisthenie', 'Sans machine']].map(([k, n]) => h('button', { class: version === k ? 'actif' : '', onclick: async () => { if (k === version) return; if (Object.keys(s.retour?.series || {}).length && !(await confirmer('Changer de version ?', 'Les séries déjà notées de cette séance seront effacées.', 'Changer'))) return; r().version = k; s.retour.series = {}; sauver(); rafraichir(); } }, n)))),
-      s.blocs.map((b, ib) => h('section', { class: 'carte' }, h('h3', {}, b.nom), b.exos.map((prevu, ie) => {
-        const x = version ? basculer(prevu, version) : prevu, k = `${ib}.${ie}`, note = () => (r().series[k] ||= Array.from({ length: x.series }, () => null));
-        return h('div', { class: 'prescrit' }, h('div', { class: 'ligne' }, h('b', {}, nomExo(x)), exercice(x.exo) && h('button', { onclick: () => ouvrirExercice(x.exo) }, 'Voir en 3D')), h('p', {}, `${x.series} × ${x.reps}`, x.charge && ` · ${x.charge}`, x.rir && ` · garde ${x.rir} répétition${/^[01]$/.test(x.rir) ? '' : 's'} en réserve`, ` · repos ${dureeTexte(x.repos)}`), x.note && h('p', { class: 'consigne' }, x.note),
-          Array.from({ length: x.series }, (_, n) => { const q = s.retour?.series?.[k]?.[n] || {}, reps = h('input', { type: 'text', inputmode: 'numeric', maxlength: 12, value: q.reps || '', placeholder: 'reps', 'aria-label': `Série ${n + 1}, répétitions` }), charge = h('input', { type: 'text', inputmode: 'decimal', maxlength: 12, value: q.charge || '', placeholder: 'kg', 'aria-label': `Série ${n + 1}, charge` }), fait = h('input', { type: 'checkbox', checked: !!q.fait, 'aria-label': `Série ${n + 1} faite` });
-            const garder = essayer(() => { note()[n] = { reps: reps.value, charge: charge.value, fait: fait.checked }; sauver(); }); reps.onchange = charge.onchange = garder; fait.onchange = () => { garder(); if (fait.checked) lancerRepos(x.repos); };
-            return h('div', { class: 'serie' }, h('span', {}, `Série ${n + 1}`), reps, charge, h('label', { class: 'case' }, fait, 'faite')); })); })))];
+  const entete = h('div', { class: 'titre-seance' }, h('button', { class: 'rond', 'aria-label': 'Retour', onclick: () => { jourVu = s.date; aller('/moi/jour'); } }, icone('gauche')), h('div', {}, h('p', { class: 'date' }, `${jourTexte(s.date)} · ${dureeTexte(dureeSeance(s, E.allures))}`), h('h1', {}, s.titre)));
+  const consigne = s.note && h('details', { class: 'consigne' }, h('summary', {}, 'Consignes'), h('p', {}, s.note)), fait = s.retour?.fait, bilan = fait && h('button', { class: 'bilan', onclick: () => ressenti(s, rafraichir) }, icone('fait'), `Faite · effort ${s.retour.effort ?? '?'}/10${s.retour.douleur ? ` · douleur ${s.retour.douleur}/10` : ''}`);
+  if (s.sport === 'course') {
+    const e = essentiel(s, E.allures);
+    return h('div', { class: 'lecture' }, entete, bilan, h('section', { class: 'cle' }, h('b', {}, e.gros), e.allure && h('span', { class: 'allure' }, e.allure), e.recup && h('small', {}, `récupération ${e.recup}`), graphique(s, E.allures)), consigne,
+      h('details', { class: 'consigne' }, h('summary', {}, 'Déroulé'), h('ul', { class: 'deroule' }, s.blocs.map((b) => h('li', {}, h('b', {}, b.fois > 1 ? `${b.nom} · ${b.fois} fois` : b.nom), b.etapes.map((x) => h('span', {}, `${mesureTexte(x)} · ${cibleTexte(x.cible, E.allures)}`)))))),
+      !fait && h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => ressenti(s, rafraichir) }, 'J’ai fait cette séance')));
   }
-  const echelle = (nom, max, v, mots) => { const t = h('output', {}, v === null || v === undefined ? 'à indiquer' : mots(v)), c = h('input', { type: 'range', min: 0, max, value: v ?? 0, 'aria-label': nom }); let touche = v !== null && v !== undefined; c.oninput = () => { touche = true; t.textContent = mots(+c.value); }; c.onclick = c.oninput; return { lire: () => (touche ? +c.value : null), vue: h('label', { class: 'champ grand' }, h('span', {}, nom, ' : ', t), c) }; };
-  const effort = echelle('Effort de la séance', 10, s.retour?.effort, (v) => `${v}/10, ${EFFORTS[v].toLowerCase()}`), douleur = echelle('Douleur', 10, s.retour?.douleur, (v) => (v ? `${v}/10` : 'aucune')), commentaire = h('textarea', { rows: 2, maxlength: 1000, value: s.retour?.commentaire || '', placeholder: 'Sensations, sommeil, météo…' });
-  return h('div', { class: 'lecture' }, h('div', { class: 'ligne' }, h('button', { onclick: () => aller('/moi/jour') }, '‹ Retour'), h('h2', {}, s.titre)), h('p', { class: 'resume' }, [jourTexte(s.date), s.heure, `environ ${dureeTexte(dureeSeance(s, E.allures))}`].filter(Boolean).join(' · ')), s.note && h('p', { class: 'consigne' }, s.note), parties,
-    h('section', { class: 'carte champs' }, h('h3', {}, 'Après la séance'), effort.vue, douleur.vue, h('label', { class: 'champ grand' }, h('span', {}, 'Commentaire'), commentaire), h('button', { class: 'principal', onclick: essayer(() => { if (effort.lire() === null) throw new Error('Indique l’effort de la séance.'); Object.assign(r(), { fait: true, le: new Date().toISOString(), effort: effort.lire(), douleur: douleur.lire() ?? 0, commentaire: commentaire.value.trim() }); sauver(); message('Bravo, séance notée !'); aller('/moi/jour'); }) }, s.retour?.fait ? 'Mettre à jour' : 'Séance faite')));
+  const famille = familleDe(s), autre = famille === 'salle' ? 'calisthenie' : 'salle', version = s.retour?.version || '', commence = Object.values(s.retour?.series || {}).some((l) => l?.some((q) => q?.fait)), bascule = s.blocs.some((b) => b.exos.some((x) => exercice(x.exo)?.famille === famille && equivalent(x.exo)));
+  const choisir = async (k) => { if (k === version) return; if (commence && !(await confirmer('Changer de version ?', 'Les séries déjà notées de cette séance seront effacées.', 'Changer'))) return; s.retour ||= nouveauRetour(); s.retour.version = k; s.retour.series = {}; sauver(); rafraichir(); };
+  return h('div', { class: 'lecture' }, entete, bilan, bascule && h('div', { class: 'segments larges' }, [[famille === 'salle' ? '' : autre, 'Salle'], [famille === 'salle' ? autre : '', 'Maison']].map(([k, n]) => h('button', { class: version === k ? 'actif' : '', 'aria-pressed': version === k, onclick: () => choisir(k) }, n))), consigne,
+    blocsVus(s).map((b, ib) => h('section', { class: 'tour' }, s.blocs.length > 1 && h('h3', {}, b.nom), b.exos.map((x, ie) => { const l = s.retour?.series?.[`${ib}.${ie}`] || [], n = l.filter((q) => q?.fait).length; return h('button', { class: 'mouvement', disabled: !exercice(x.exo), onclick: () => ouvrirExercice(x.exo) }, vignette(x.exo), h('span', {}, h('b', {}, nomExo(x)), h('small', {}, `${x.series} × ${x.reps}`)), n >= x.series ? h('span', { class: 'complet' }, icone('fait')) : n > 0 ? h('small', {}, `${n}/${x.series}`) : icone('droite')); }))),
+    h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => aller('/moi/faire/' + s.id) }, fait ? 'Revoir la séance' : commence ? 'Reprendre' : 'Commencer')));
+}
+
+export function ecranFaire(i, rafraichir) {
+  const s = monEspace().seances.find((x) => x.id === i); if (!s || s.sport !== 'muscu') return h('p', { class: 'vide' }, 'Séance introuvable.');
+  garderEcran(); return ecranGuide(s, monEspace().seances, { quitter: () => aller('/moi/seance/' + s.id), terminer: () => ressenti(s, rafraichir) });
+}
+
+// ---------- Après la séance ----------
+function ressenti(s, rafraichir) {
+  const r = s.retour || nouveauRetour(); let effort = r.effort;
+  const mot = h('p', { class: 'mot' }, effort ? EFFORTS[effort] : 'Touche un chiffre'), chiffres = Array.from({ length: 10 }, (_, k) => h('button', { class: effort === k + 1 ? 'actif' : '', 'aria-label': `Effort ${k + 1} sur 10, ${EFFORTS[k + 1]}`, onclick: (e) => { effort = k + 1; chiffres.forEach((c) => c.classList.toggle('actif', c === e.currentTarget)); mot.textContent = EFFORTS[effort]; } }, k + 1));
+  const mal = h('output', {}, r.douleur ? `${r.douleur}/10` : 'aucune'), douleur = h('input', { type: 'range', min: 0, max: 10, value: r.douleur || 0, 'aria-label': 'Douleur', oninput: (e) => { mal.textContent = +e.target.value ? `${e.target.value}/10` : 'aucune'; } }), commentaire = h('textarea', { rows: 2, maxlength: 1000, value: r.commentaire || '', placeholder: 'Sensations, sommeil, météo…', 'aria-label': 'Commentaire' });
+  const f = fenetre('C’était comment ?', [h('div', { class: 'chiffres' }, chiffres), mot, h('details', { class: 'consigne', open: !!(r.douleur || r.commentaire) }, h('summary', {}, 'Une douleur, une remarque ?'), h('label', { class: 'champ' }, h('span', {}, 'Douleur : ', mal), douleur), commentaire),
+    h('button', { class: 'principal geant', onclick: essayer(() => { if (!effort) throw new Error('Choisis un chiffre de 1 à 10.'); s.retour = { ...r, fait: true, le: new Date().toISOString(), effort, douleur: +douleur.value, commentaire: commentaire.value.trim() }; sauver(); f.fermer(); message('Bravo, séance notée !'); jourVu = s.date; if (location.hash === '#/moi/jour') rafraichir(); else aller('/moi/jour'); }) }, 'Enregistrer')]);
 }

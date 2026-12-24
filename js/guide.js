@@ -1,0 +1,69 @@
+// Séance de muscu guidée, une série à la fois : mouvement en 3D, une consigne, charge et répétitions, puis repos et exercice suivant.
+import { module3d, essayer } from './commun.js';
+import { icone } from './icones.js';
+import { blocsVus, derniereFois, exercice, nomExo, ordreSeries, tenu } from './muscu.js';
+import { sauver } from './stockage.js';
+import { h } from './outils.js';
+
+let ouvert = null;   // { vue, minuteries } de la séance affichée
+export function quitterGuide() { if (!ouvert) return; ouvert.vivant = false; ouvert.vue?.fermer(); clearInterval(ouvert.repos); clearInterval(ouvert.chrono); ouvert = null; }
+
+// Signal de fin de repos : vibration et bip court (certains téléphones ne vibrent pas depuis une page).
+let audio = null;
+const preparerSon = () => { try { audio ||= new AudioContext(); audio.resume(); } catch { /* pas de son : le chrono reste visible */ } };
+function signal() {
+  navigator.vibrate?.([200, 100, 200]); if (audio?.state !== 'running') return;
+  for (const d of [0, 0.22]) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + d; o.frequency.value = 880; g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.2); }
+}
+const minutes = (r) => `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`;
+const nombre = (t) => { const n = parseFloat(String(t).replace(',', '.')); return Number.isFinite(n) ? n : null; };
+const ecrit = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
+
+export function ecranGuide(s, seances, { quitter, terminer }) {
+  quitterGuide(); const G = ouvert = { vivant: true, vue: null, repos: 0, chrono: 0 };
+  const retour = () => (s.retour ||= { fait: false, le: '', effort: null, douleur: null, commentaire: '', series: {}, version: '' });   // créé à la première série notée seulement
+  const etapes = ordreSeries(blocsVus(s)), note = (e) => s.retour?.series[e.cle]?.[e.n], faite = (e) => !!note(e)?.fait;
+  let pos = etapes.findIndex((e) => !faite(e)), exo3d = ''; if (pos < 0) pos = 0;
+
+  const scene = h('div', { class: 'scene' }, h('div', { class: 'attente' }, 'Chargement…')), avance = h('div', { class: 'avance' }, etapes.map(() => h('i'))), nom = h('h1'), serie = h('p', { class: 'sousnom' }), conseil = h('p', { class: 'conseil' }), bas = h('div', { class: 'commandes' });
+  const pas = (libelle, unite, valeur, { cran, min = 0 }) => {   // réglage par gros boutons, ou au clavier en touchant le nombre
+    const c = h('input', { type: 'text', inputmode: 'decimal', maxlength: 6, value: valeur, placeholder: '–', 'aria-label': libelle, onfocus: (e) => e.target.select() }), bouger = (sens) => { const n = nombre(c.value) ?? (sens > 0 ? min : cran + min); c.value = ecrit(Math.max(min, n + sens * cran)); };
+    return { champ: c, vue: h('div', { class: 'pas' }, h('button', { 'aria-label': `${libelle} : moins`, onclick: () => bouger(-1) }, icone('moins')), h('label', {}, c, h('small', {}, unite)), h('button', { 'aria-label': `${libelle} : plus`, onclick: () => bouger(1) }, icone('plus'))) };
+  };
+
+  async function mouvement(e) {
+    if (exo3d === e.x.exo) { G.vue?.points((e.n) % (exercice(e.x.exo)?.attention.length || 1)); return; }
+    exo3d = e.x.exo; G.vue?.fermer(); G.vue = null; const attente = scene.querySelector('.attente') || scene.appendChild(h('div', { class: 'attente' }));
+    if (!exercice(e.x.exo)) { attente.textContent = 'Pas de démonstration pour cet exercice.'; return; }
+    attente.textContent = 'Chargement…';
+    try { const [{ montrer }] = await module3d(); if (!G.vivant || exo3d !== e.x.exo) return; const v = await montrer(scene, e.x.exo); if (!v) return; if (!G.vivant || exo3d !== e.x.exo) { v.fermer(); return; } G.vue = v; v.points(etapes[pos].n % exercice(e.x.exo).attention.length); attente.remove(); } catch (x) { console.warn(x); attente.textContent = 'La 3D n’a pas pu se charger. La séance continue sans elle.'; }
+  }
+  function entete(e) {
+    const ex = exercice(e.x.exo), a = ex?.attention[e.n % ex.attention.length];
+    nom.textContent = nomExo(e.x); serie.textContent = `Série ${e.n + 1} sur ${e.x.series}`;
+    conseil.replaceChildren(...(e.x.note ? [e.x.note] : a ? [h('b', { class: 'numero' }, (e.n % ex.attention.length) + 1), h('span', {}, a.texte)] : []));
+    [...avance.children].forEach((i, k) => { i.className = faite(etapes[k]) ? 'fait' : k === pos ? 'ici' : ''; });
+    mouvement(e);
+  }
+  function saisir() {
+    clearInterval(G.repos); clearInterval(G.chrono); const e = etapes[pos]; entete(e);
+    const avant = derniereFois(seances, s, e.x.exo, e.n), ici = note(e) || (e.n && s.retour?.series[e.cle]?.[e.n - 1]) || avant, bornes = (e.x.reps.match(/\d+/g) || ['10']), secondes = tenu(e.x), cote = / par (jambe|bras|côté)/.exec(e.x.reps);
+    const reps = pas(secondes ? 'Durée' : 'Répétitions', (secondes ? 's' : 'reps') + (cote ? cote[0] : ''), ici?.reps || bornes.at(-1), { cran: secondes ? 5 : 1, min: 1 }), charge = pas('Charge', exercice(e.x.exo)?.famille === 'salle' ? 'kg' : 'kg de lest', ici?.charge || (nombre(e.x.charge) !== null ? ecrit(nombre(e.x.charge)) : ''), { cran: 1 });
+    const chrono = secondes && h('button', { class: 'rond', 'aria-label': 'Chronomètre', onclick: () => { if (G.enChrono) { clearInterval(G.chrono); G.enChrono = false; chrono.classList.remove('actif'); return; } const t0 = Date.now(); G.enChrono = true; chrono.classList.add('actif'); reps.champ.value = '0'; G.chrono = setInterval(() => { reps.champ.value = String(Math.round((Date.now() - t0) / 1000)); }, 250); } }, icone('chrono')); G.enChrono = false;
+    bas.className = 'commandes'; bas.replaceChildren(...[
+      h('p', { class: 'cible' }, h('b', {}, e.x.reps.replace(/ par .*/, '')), secondes ? '' : ' reps', cote && cote[0], e.x.rir && h('span', {}, ` · ${e.x.rir.replace('-', ' ou ')} en réserve`)),
+      h('div', { class: 'reglage' }, charge.vue, reps.vue, chrono),
+      h('button', { class: 'principal geant', onclick: essayer(() => { preparerSon(); clearInterval(G.chrono); (retour().series[e.cle] ||= Array.from({ length: e.x.series }, () => null))[e.n] = { reps: reps.champ.value.trim(), charge: charge.champ.value.trim(), fait: true }; sauver(); suivante(e.x.repos); }) }, icone('fait'), 'Série faite'),
+      h('div', { class: 'liens' }, h('button', { class: 'discret', disabled: !pos, onclick: () => { pos--; saisir(); } }, 'Précédente'), h('button', { class: 'discret', onclick: () => suivante(0) }, 'Passer'))].filter(Boolean));
+  }
+  function suivante(repos) {
+    if (pos === etapes.length - 1) { [...avance.children].forEach((i, k) => { i.className = faite(etapes[k]) ? 'fait' : ''; }); return terminer(); }
+    pos++; if (!repos) return saisir();
+    const e = etapes[pos]; entete(e); let fin = Date.now() + repos * 1000, duree = repos; const temps = h('b'), jauge = h('i');
+    const maj = () => { const r = Math.max(0, Math.ceil((fin - Date.now()) / 1000)); temps.textContent = minutes(r); jauge.style.transform = `scaleX(${Math.max(0, (fin - Date.now()) / 1000 / duree)})`; if (!r) { signal(); saisir(); } };
+    bas.className = 'commandes enrepos'; bas.replaceChildren(h('p', { class: 'cible' }, 'Repos, puis cet exercice'), h('div', { class: 'decompte', role: 'timer' }, temps), h('div', { class: 'jauge' }, jauge), h('div', { class: 'deux' }, h('button', { onclick: () => { fin += 30000; duree += 30; maj(); } }, '+ 30 s'), h('button', { class: 'principal', onclick: saisir }, 'C’est reparti')));
+    G.repos = setInterval(maj, 200); maj();
+  }
+  const page = h('div', { class: 'guide' }, h('div', { class: 'haut' }, h('button', { class: 'rond', 'aria-label': 'Quitter la séance', onclick: quitter }, icone('fermer')), avance, h('button', { class: 'rond', 'aria-label': 'Changer d’angle', onclick: () => G.vue?.tourner() }, icone('angle'))), scene, h('div', { class: 'dessous' }, serie, nom, conseil, bas));
+  queueMicrotask(saisir); return page;
+}

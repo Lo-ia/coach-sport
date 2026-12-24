@@ -47,6 +47,19 @@ export function cibleTexte(cible, allures) {
   return cible?.genre === 'fc' ? `Cardio zone ${cible.zone}` : 'Libre';
 }
 
+// L'essentiel d'une séance en une ligne : { gros: '4 × 2000 m', allure: '3:38 à 3:45/km', recup: '2 min' }.
+export function essentiel(s, allures) {
+  const vise = (e) => e.cible?.genre === 'zone' || e.cible?.genre === 'allure', duree = (b) => total({ blocs: [{ ...b, etapes: b.etapes.filter(vise) }] }, allures).s, l = s.blocs.filter((b) => b.etapes.some(vise));
+  if (!l.length) return { gros: distanceTexte(total(s, allures).m), allure: '', recup: '' };
+  const b = l.reduce((x, y) => (duree(y) > duree(x) ? y : x)), e = b.etapes.find(vise), autre = b.etapes.find((x) => !vise(x)), n = l.filter((x) => JSON.stringify([x.fois, x.etapes]) === JSON.stringify([b.fois, b.etapes])).length, f = fourchette(e.cible, allures);
+  const mesure = e.mesure === 'distance' && e.valeur >= 5000 ? `${e.valeur / 1000} km`.replace('.', ',') : mesureTexte(e);
+  return { gros: `${n > 1 ? n + ' × ' : ''}${b.fois > 1 ? b.fois + ' × ' : ''}${mesure}`, allure: f ? `${f[0] === f[1] ? allureTexte(f[0]) : `${allureTexte(f[0])} à ${allureTexte(f[1])}`}/km` : '', recup: autre && b.fois > 1 ? mesureTexte(autre) : '' };
+}
+// Profil de la séance, étape par étape : { s: durée, force: 0 à 1 }, pour le petit graphique.
+export function profil(s, allures) {
+  return s.blocs.flatMap((b) => Array.from({ length: b.fois || 1 }, () => b.etapes.map((e) => { const f = fourchette(e.cible, allures), r = rythme(e, allures); return { s: e.mesure === 'temps' ? e.valeur : (e.valeur * r) / 1000, force: f ? Math.min(1, Math.max(0.3, 1 - ((f[0] + f[1]) / 2 - 190) / 190)) : e.cible?.genre === 'fc' && e.cible.zone === 1 ? 0.14 : 0.28 }; }))).flat();
+}
+
 // ---------- Texte Intervals.icu ----------
 // « m » = minutes et « mtr » = mètres ; le nombre de répétitions est sur le titre du bloc ; « Press lap » attend un appui.
 function etapeIntervals(e, allures) {
@@ -59,7 +72,7 @@ const titreBloc = (n) => (n || 'Bloc').replace(/\d+\s*[x×]\s*/gi, '').replace(/
 export const texteIntervals = (seance, allures) => seance.blocs.map((b) => [`${titreBloc(b.nom)} ${b.fois || 1}x`, ...b.etapes.map((e) => etapeIntervals(e, allures))].join('\n')).join('\n\n');
 
 // ---------- Modèles (structure du plan 10 km : échauffement 15 min, 4 foulées, bloc, retour 8 min) ----------
-const zone = (z) => ({ genre: 'zone', zone: z }), fc = (z) => ({ genre: 'fc', zone: z });
+export const zone = (z) => ({ genre: 'zone', zone: z }), fc = (z) => ({ genre: 'fc', zone: z });
 export const temps = (s, cible = { genre: 'libre' }, lap = false) => ({ mesure: 'temps', valeur: s, cible, lap });
 export const metres = (m, cible = { genre: 'libre' }, lap = false) => ({ mesure: 'distance', valeur: m, cible, lap });
 const autour = (nom, fois, ...etapes) => [

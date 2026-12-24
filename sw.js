@@ -1,8 +1,8 @@
 // Mode hors connexion : l'appli entière (3D comprise) est gardée sur l'appareil. VERSION est recalculée par « node outils/qualite/version_appli.js --ecrire ».
-const VERSION = 'b03aee38cec2';
+const VERSION = 'eff224471618';
 const FICHIERS = [
-  './index.html', './style.css', './manifest.webmanifest', './icones/icone-192.png', './icones/icone-512.png',
-  './js/agenda.js', './js/appli.js', './js/athlete.js', './js/coach.js', './js/commun.js', './js/course.js', './js/editeur.js', './js/ia.js', './js/intervals.js', './js/muscu.js', './js/outils.js', './js/partage.js', './js/seances.js', './js/stockage.js', './js/vue3d.js',
+  './index.html', './style.css', './vignettes.webp', './manifest.webmanifest', './icones/icone-192.png', './icones/icone-512.png',
+  './js/agenda.js', './js/appli.js', './js/athlete.js', './js/coach.js', './js/commun.js', './js/course.js', './js/editeur.js', './js/guide.js', './js/icones.js', './js/ia.js', './js/intervals.js', './js/muscu.js', './js/outils.js', './js/partage.js', './js/seances.js', './js/stockage.js', './js/vue3d.js',
   './3d/exercices.js', './3d/sources.js', './3d/mouvement.js', './3d/regards.js', './3d/materiel.js', './3d/humain.js', './3d/masques.js', './3d/corps_repos.json', './3d/corps_muscles.json', './3d/corps_muscles.bin', './3d/corps.glb',
 ];
 const TROIS = 'https://unpkg.com/three@0.160.0/', MODULES = ['build/three.module.js', 'examples/jsm/controls/OrbitControls.js', 'examples/jsm/environments/RoomEnvironment.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/utils/BufferGeometryUtils.js'].map((f) => TROIS + f);

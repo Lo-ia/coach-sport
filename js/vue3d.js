@@ -28,7 +28,7 @@ async function preparer() {
   return { renderer, scene, camera, controles, humain, materiel: null };
 }
 
-// Affiche l'exercice dans la zone. Rend { vue, vitesse, pause, points, fermer }.
+// Affiche l'exercice dans la zone. Rend { vue, vitesse, pause, points, temps, fermer }.
 let enCours = null;
 export async function montrer(zone, idExo) {
   enCours?.fermer();
@@ -54,12 +54,12 @@ export async function montrer(zone, idExo) {
     requestAnimationFrame(boucle);
     const dt = Math.min(0.05, Math.max(0, (maintenant - avant) / 1000)); avant = maintenant; if (!pause) t += dt * vitesse;
     const p = poseAuTemps(ex, t), R = calculerPose(p.pose, ex.materiel, ex.ancres); humain.maj(R, p.pose); s.materiel.maj(R); phase.textContent = p.phase;
-    pastilles.forEach((e, i) => { v.copy(R.J[ex.attention[i].point] || R.J.bassin).project(camera); e.style.display = points && v.z < 1 ? '' : 'none'; e.style.transform = `translate(${((v.x + 1) / 2) * zone.clientWidth}px, ${((1 - v.y) / 2) * zone.clientHeight}px) translate(-50%, -50%)`; });
+    pastilles.forEach((e, i) => { v.copy(R.J[ex.attention[i].point] || R.J.bassin).project(camera); e.style.display = (points === true || points === i) && v.z < 1 ? '' : 'none'; e.style.transform = `translate(${((v.x + 1) / 2) * zone.clientWidth}px, ${((1 - v.y) / 2) * zone.clientHeight}px) translate(-50%, -50%)`; });
     controles.update(); renderer.render(scene, camera);
   }
   requestAnimationFrame(boucle);
   return enCours = {
-    vue(k) { vueActuelle = k; cadrer(); }, vitesse(x) { vitesse = x; }, pause(x) { pause = x; }, points(x) { points = x; },
+    vue(k) { vueActuelle = k; cadrer(); }, tourner() { const l = Object.keys(VUES); vueActuelle = l[(l.indexOf(vueActuelle) + 1) % l.length]; cadrer(); return VUES[vueActuelle][0]; }, vitesse(x) { vitesse = x; }, pause(x) { pause = x; }, points(x) { points = x; }, temps(x) { t = x * fin; }, cadre(k) { camera.position.sub(controles.target).multiplyScalar(k).add(controles.target); },
     fermer() { if (!vivant) return; vivant = false; suivi.disconnect(); renderer.domElement.remove(); phase.remove(); pastilles.forEach((e) => e.remove()); if (enCours === this) enCours = null; },
   };
 }

@@ -4,9 +4,10 @@ import { EFFORTS, agenda, agendaVue, bibliotheque, confirmer, copier, essayer, f
 import { detailTexte, fichierIcs } from './agenda.js';
 import { Intervals, etatEnvoi } from './intervals.js';
 import { demande, lireReponse } from './ia.js';
-import { lien, paquetSeances } from './partage.js';
+import { lien, paquetProgramme, paquetSeances } from './partage.js';
 import { athlete, cle, etat, remplacer, sauver, seance, verifierEtat } from './stockage.js';
 import { abandonner, brouillon, ecranEditeur, editer, nouveau } from './editeur.js';
+import { icone } from './icones.js';
 import { aujourdhui, h, id, jourTexte, lundiDe, plusJours } from './outils.js';
 
 const base = () => location.href.split('#')[0], aller = (r) => { if (location.hash === '#' + r) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = r; };
@@ -23,7 +24,7 @@ export function marqueCoach(s) {
 export function ecranAgenda(rafraichir) {
   const a = courant(); if (!a) return accueilCoach();
   const du = lundiDe(agendaVue.jour), au = plusJours(du, 6), semaine = deLa(a, du, au);
-  const ajouter = (date) => { const f = fenetre(`Ajouter le ${jourTexte(date)}`, h('div', { class: 'grands' }, [['course', '🏃 Course'], ['muscu', '💪 Muscu / calisthénie']].map(([k, n]) => h('button', { onclick: () => { f.fermer(); nouveau(k, date, a.id); aller('/coach/seance/' + brouillon.s.id); } }, n)))); };
+  const ajouter = (date) => { const f = fenetre(`Ajouter le ${jourTexte(date)}`, h('div', { class: 'grands' }, [['course', 'Course'], ['muscu', 'Muscu / calisthénie']].map(([k, n]) => h('button', { onclick: () => { f.fermer(); nouveau(k, date, a.id); aller('/coach/seance/' + brouillon.s.id); } }, icone(k), n)))); };
   return h('div', {},
     h('div', { class: 'ligne' }, h('select', { 'aria-label': 'Athlète', onchange: (e) => { etat.coach.choisi = e.target.value; sauver(); rafraichir(); } }, etat.coach.athletes.map((x) => h('option', { value: x.id, selected: x.id === a.id }, x.nom))), h('button', { onclick: () => aller('/coach/athlete/' + a.id) }, 'Sa fiche'), h('button', { class: 'principal', onclick: () => fenetreIA(a, du, rafraichir) }, 'Préparer avec l’IA')),
     brouillon?.change && h('div', { class: 'bandeau' }, `Séance non enregistrée : « ${brouillon.s.titre || 'sans titre'} ». `, h('button', { onclick: () => aller('/coach/seance/' + brouillon.s.id) }, 'Reprendre'), h('button', { onclick: () => { abandonner(); rafraichir(); } }, 'Abandonner')),
@@ -99,6 +100,7 @@ export function ecranAthlete(i, rafraichir) {
     h('section', { class: 'carte' }, h('h3', {}, 'Montre (Intervals.icu)'), comptes, h('small', {}, 'L’athlète doit t’avoir accepté comme coach sur Intervals.icu et y avoir relié sa montre.')),
     retours.length > 0 && h('section', { class: 'carte' }, h('h3', {}, 'Derniers retours'), retours.map((s) => h('p', {}, h('b', {}, `${jourTexte(s.date)} : ${s.titre}`), h('br'), `Effort ${s.retour.effort ?? '?'}/10${EFFORTS[s.retour.effort] ? ` (${EFFORTS[s.retour.effort].toLowerCase()})` : ''}, douleur ${s.retour.douleur ?? '?'}/10${s.retour.commentaire ? ` : « ${s.retour.commentaire} »` : ''}`))),
     h('div', { class: 'barre' }, existe && h('button', { class: 'danger', onclick: async () => { const n = etat.coach.seances.filter((s) => s.athlete === a.id).length; if (!(await confirmer(`Retirer ${a.nom} ?`, `Sa fiche et ses ${n} séances seront effacées de cet appareil. C’est définitif. Rien n’est effacé chez Intervals.`, 'Retirer', true))) return; etat.coach.athletes = etat.coach.athletes.filter((x) => x.id !== a.id); etat.coach.seances = etat.coach.seances.filter((s) => s.athlete !== a.id); sauver(); aller('/coach/athletes'); } }, 'Retirer'),
+      existe?.moi && h('button', { onclick: essayer(async () => { const l = etat.coach.seances.filter((s) => s.athlete === a.id && s.date >= plusJours(aujourdhui(), -7)); if (!l.length) throw new Error('Aucune séance à passer.'); fenetrePartage('Ouvrir sur un autre appareil', `Ouvre ce lien sur ton autre appareil : tes ${l.length} séances s’y ajoutent. Ce que tu as déjà noté ici n’est pas copié.`, await lien(paquetProgramme(a, l), base()), 'Mon programme'); }) }, 'Ouvrir sur un autre appareil'),
       h('button', { class: 'principal', onclick: essayer(() => { if (!nom.value.trim()) throw new Error('Indique au moins un prénom.'); const allures = lireAllures(); Object.assign(a, { nom: nom.value.trim(), objectif: objectif.value.trim(), notes: notes.value.trim(), moi: moi.checked, chrono5: chrono.value.trim(), allures }); if (a.moi) etat.coach.athletes.forEach((x) => { if (x !== a) x.moi = false; }); if (!existe) { etat.coach.athletes.push(a); nouvelAthlete = null; } etat.coach.choisi = a.id; sauver(); message('Fiche enregistrée.'); aller('/coach/agenda'); }) }, 'Enregistrer')));
 }
 
@@ -113,5 +115,5 @@ export function ecranReglages(rafraichir) {
       cle.lire() && h('button', { onclick: () => { cle.ecrire(''); message('Clé retirée de cet appareil.'); rafraichir(); } }, 'Retirer la clé')), etatCle),
     h('section', { class: 'carte' }, h('h3', {}, 'Sauvegarde'), h('p', {}, 'Tout est gardé dans ce navigateur. Fais une sauvegarde de temps en temps, ou pour passer du PC au téléphone. La clé Intervals n’est jamais dedans.'), h('div', { class: 'ligne' }, h('button', { onclick: () => telecharger(`appli-sport-${aujourdhui()}.json`, JSON.stringify(etat), 'application/json') }, 'Enregistrer une sauvegarde'), h('button', { onclick: () => fichier.click() }, 'Restaurer'), fichier)));
 }
-export const ecranBibliotheque = () => h('div', {}, h('h2', {}, 'Exercices'), bibliotheque());
+export const ecranBibliotheque = () => bibliotheque();
 export function ecranSeance(i, rafraichir) { return editer(i) ? ecranEditeur((date) => { if (date) agendaVue.jour = date; aller('/coach/agenda'); }) : h('p', { class: 'vide' }, 'Séance introuvable.'); }

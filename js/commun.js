@@ -3,6 +3,7 @@ import { EXERCICES } from '../3d/exercices.js';
 import { SOURCES } from '../3d/sources.js';
 import { FAMILLES, equivalent, exercice } from './muscu.js';
 import { dureeSeance } from './agenda.js';
+import { icone } from './icones.js';
 import { JOURS, aujourdhui, dureeTexte, h, iso, jourTexte, lireDate, lundiDe, plusJours } from './outils.js';
 
 export const EFFORTS = ['Repos', 'Très facile', 'Facile', 'Modéré', 'Un peu dur', 'Dur', 'Dur', 'Très dur', 'Très dur', 'Presque maximal', 'Maximal'];   // échelle d'effort 0-10 (CR-10)
@@ -18,7 +19,7 @@ export const essayer = (f) => async (...a) => { try { return await f(...a); } ca
 export function fenetre(titre, contenu, { large, fermee } = {}) {
   const d = h('dialog', { class: large ? 'large' : '', 'aria-label': titre });
   let ferme = false; const fermer = () => { if (ferme) return; ferme = true; if (d.open) d.close(); d.remove(); fermee?.(); };
-  d.append(h('div', { class: 'tete' }, h('h2', {}, titre), h('button', { class: 'discret', 'aria-label': 'Fermer', onclick: fermer }, '✕')), h('div', { class: 'corps' }, contenu));
+  d.append(h('div', { class: 'tete' }, h('h2', {}, titre), h('button', { class: 'rond', 'aria-label': 'Fermer', onclick: fermer }, icone('fermer'))), h('div', { class: 'corps' }, contenu));
   d.addEventListener('close', fermer); d.addEventListener('click', (e) => { if (e.target === d) fermer(); });
   document.body.append(d); d.showModal(); return { fermer, element: d };
 }
@@ -36,39 +37,46 @@ export function fenetrePartage(titre, explication, lien, objet) {
 }
 
 // ---------- Fiche 3D ----------
-const ROLES = { primaires: ['Muscles principaux', 'primaire'], secondaires: ['Muscles qui aident', 'secondaire'], stabilisateurs: ['Muscles qui stabilisent', 'stabilisateur'] };
-let trois = null; const module3d = () => (trois ||= Promise.all([import('./vue3d.js'), import('../3d/humain.js')]).catch((e) => { trois = null; throw e; }));
+const ROLES = { primaires: ['Principaux', 'primaire'], secondaires: ['En aide', 'secondaire'], stabilisateurs: ['En soutien', 'stabilisateur'] };
+let trois = null; export const module3d = () => (trois ||= Promise.all([import('./vue3d.js'), import('../3d/humain.js')]).catch((e) => { trois = null; throw e; }));
+// Petite image de l'exercice, prise dans une planche unique rangée dans l'ordre du catalogue (outils/qualite/vignettes.js).
+const COLONNES = 8;
+export function vignette(idExo) {
+  const n = EXERCICES.findIndex((e) => e.id === idExo), v = h('span', { class: 'vignette', 'aria-hidden': 'true' }); if (n < 0) return v;
+  v.style.backgroundImage = 'url(vignettes.webp)'; v.style.backgroundPosition = `${((n % COLONNES) / (COLONNES - 1)) * 100}% ${(Math.floor(n / COLONNES) / (Math.ceil(EXERCICES.length / COLONNES) - 1)) * 100}%`; return v;
+}
 export function ouvrirExercice(idExo, choisir) {
   let vue = null, ouverte = true; const corps = h('div'), f = fenetre(exercice(idExo).nom, corps, { large: true, fermee: () => { ouverte = false; vue?.fermer(); } });
   async function afficher(i) {
-    const e = exercice(i), autre = equivalent(i), zone = h('div', { class: 'scene' }, h('div', { class: 'attente' }, 'Chargement de la 3D…')), muscles = h('div', { class: 'carte' }), reglages = h('div', { class: 'ligne' });
-    f.element.querySelector('h2').textContent = e.nom; vue?.fermer(); vue = null;
-    corps.replaceChildren(h('div', { class: 'fiche' }, h('div', {}, zone, reglages), h('div', {},
-      h('div', { class: 'ligne' }, h('span', { class: 'etiq' }, FAMILLES[e.famille]), autre && h('button', { onclick: () => afficher(autre.id) }, `Équivalent ${FAMILLES[autre.famille].toLowerCase()} : ${autre.nom}`), choisir && h('button', { class: 'principal', onclick: () => { f.fermer(); choisir(i); } }, 'Choisir cet exercice')),
-      h('h3', {}, 'Points d’attention'), h('ol', { class: 'points' }, e.attention.map((a) => h('li', {}, a.texte, h('small', {}, a.src ? ['Source : ', a.src.map((x, n) => [n ? ', ' : '', SOURCES[x] ? h('a', { href: SOURCES[x].url, target: '_blank', rel: 'noopener' }, SOURCES[x].ref) : x])] : 'Source à compléter')))),
-      h('h3', {}, 'Muscles'), muscles)));
+    const e = exercice(i), autre = equivalent(i), zone = h('div', { class: 'scene' }, h('div', { class: 'attente' }, 'Chargement…')), muscles = h('div'), reglages = h('div', { class: 'reglages3d' });
+    f.element.querySelector('h2').textContent = e.nom; f.element.scrollTop = 0; vue?.fermer(); vue = null;
+    const sources = [...new Set(e.attention.flatMap((a) => a.src || []))];
+    corps.replaceChildren(h('div', { class: 'fiche' }, h('div', { class: 'cadre3d' }, zone, reglages), h('div', {},
+      choisir && h('button', { class: 'principal geant', onclick: () => { f.fermer(); choisir(i); } }, 'Choisir cet exercice'),
+      h('ol', { class: 'points' }, e.attention.map((a) => h('li', {}, a.texte))),
+      autre && h('button', { class: 'mouvement', onclick: () => afficher(autre.id) }, vignette(autre.id), h('span', {}, h('small', {}, autre.famille === 'salle' ? 'La version en salle' : 'La version sans machine'), h('b', {}, autre.nom)), icone('echange')),
+      h('details', { class: 'consigne' }, h('summary', {}, 'Muscles'), muscles),
+      h('details', { class: 'consigne' }, h('summary', {}, 'Sources'), sources.length ? sources.map((x) => h('p', {}, SOURCES[x] ? h('a', { href: SOURCES[x].url, target: '_blank', rel: 'noopener' }, SOURCES[x].ref) : x)) : null, e.attention.some((a) => !a.src) && h('p', {}, 'Une partie des consignes attend encore sa source.')))));
     try {
-      const [{ montrer, VUES }, { NIVEAUX, nomMuscle }] = await module3d(); if (!ouverte || !zone.isConnected) return;
-      muscles.append(...Object.entries(ROLES).filter(([k]) => e.muscles[k]?.length).map(([k, [nom, niveau]]) => { const i = h('i'); i.style.background = NIVEAUX[niveau].css; return h('div', { class: 'muscle' }, i, h('b', {}, nom), ' : ', e.muscles[k].map(nomMuscle).join(', ')); }));
+      const [{ montrer }, { NIVEAUX, nomMuscle }] = await module3d(); if (!ouverte || !zone.isConnected) return;
+      muscles.append(...Object.entries(ROLES).filter(([k]) => e.muscles[k]?.length).map(([k, [nom, niveau]]) => { const c = h('i'); c.style.background = NIVEAUX[niveau].css; return h('p', { class: 'muscle' }, c, h('b', {}, nom), ' : ', e.muscles[k].map(nomMuscle).join(', ')); }));
       vue = await montrer(zone, i); if (!vue) return; if (!ouverte) { vue.fermer(); return; } zone.querySelector('.attente')?.remove();
-      const choix = (l, dep, agir) => { const b = l.map(([k, n]) => h('button', { class: k === dep ? 'actif' : '', onclick: (x) => { b.forEach((q) => q.classList.toggle('actif', q === x.currentTarget)); agir(k); } }, n)); return h('div', { class: 'segments' }, b); };
-      let pause = false, points = true;
-      reglages.append(choix(Object.entries(VUES).map(([k, x]) => [k, x[0]]), 'trois_quarts', (k) => vue.vue(k)), choix([[0.5, '×0,5'], [1, '×1']], 1, (k) => vue.vitesse(k)),
-        h('button', { onclick: (x) => { pause = !pause; vue.pause(pause); x.currentTarget.textContent = pause ? 'Lecture' : 'Pause'; } }, 'Pause'), h('button', { class: 'actif', onclick: (x) => { points = !points; vue.points(points); x.currentTarget.classList.toggle('actif', points); } }, 'Repères'));
-    } catch (x) { console.warn(x); const a = zone.querySelector('.attente'); if (a) a.textContent = 'La 3D n’a pas pu se charger. Vérifie ta connexion, puis rouvre la fiche. Les points d’attention restent lisibles.'; }
+      let pause = false, lent = false; const jeu = h('button', { class: 'rond', 'aria-label': 'Pause', onclick: () => { pause = !pause; vue.pause(pause); jeu.replaceChildren(icone(pause ? 'lecture' : 'pause')); jeu.setAttribute('aria-label', pause ? 'Lecture' : 'Pause'); } }, icone('pause'));
+      reglages.append(jeu, h('button', { class: 'rond', 'aria-label': 'Ralenti', onclick: (x) => { lent = !lent; vue.vitesse(lent ? 0.5 : 1); x.currentTarget.classList.toggle('actif', lent); } }, '½'), h('button', { class: 'rond', 'aria-label': 'Changer d’angle', onclick: () => vue.tourner() }, icone('angle')));
+    } catch (x) { console.warn(x); const z = zone.querySelector('.attente'); if (z) z.textContent = 'La 3D n’a pas pu se charger. Vérifie ta connexion, puis rouvre la fiche.'; }
   }
   afficher(idExo);
 }
 const simple = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 export function bibliotheque(choisir, famille = '') {
-  const liste = h('div', { class: 'grille' }), cherche = h('input', { type: 'search', placeholder: 'Chercher un exercice', 'aria-label': 'Chercher un exercice', oninput: () => remplir() });
+  const liste = h('div', { class: 'galerie' }), cherche = h('input', { type: 'search', placeholder: 'Chercher', 'aria-label': 'Chercher un exercice', oninput: () => remplir() });
   let f = famille; const boutons = [['', 'Tous'], ...Object.entries(FAMILLES)].map(([k, n]) => h('button', { class: k === f ? 'actif' : '', onclick: (e) => { f = k; boutons.forEach((b) => b.classList.toggle('actif', b === e.currentTarget)); remplir(); } }, n));
   function remplir() {
     const q = simple(cherche.value), l = EXERCICES.filter((e) => (!f || e.famille === f) && simple(e.nom).includes(q));
-    liste.replaceChildren(...l.map((e) => h('div', { class: 'carte exo' }, h('b', {}, e.nom), h('small', {}, `${FAMILLES[e.famille]} · équivalent : ${equivalent(e.id)?.nom || 'aucun'}`), h('div', { class: 'ligne' }, h('button', { onclick: () => ouvrirExercice(e.id, choisir) }, 'Voir en 3D'), choisir && h('button', { class: 'principal', onclick: () => choisir(e.id) }, 'Choisir')))));
+    liste.replaceChildren(...l.map((e) => h('button', { class: 'tuile', onclick: () => ouvrirExercice(e.id, choisir) }, vignette(e.id), h('b', {}, e.nom))));
     if (!l.length) liste.append(h('p', { class: 'vide' }, 'Aucun exercice trouvé.'));
   }
-  remplir(); return h('div', {}, h('div', { class: 'ligne' }, cherche, h('div', { class: 'segments' }, boutons)), liste);
+  remplir(); return h('div', {}, h('div', { class: 'filtres' }, h('div', { class: 'segments' }, boutons), cherche), liste);
 }
 
 // ---------- Agenda (semaine ou mois) ----------
@@ -78,11 +86,11 @@ export function agenda({ seances, allures, ouvrir, ajouter, marque, rafraichir }
   const n = mois ? Math.ceil((new Date(d.getFullYear(), d.getMonth() + 1, 0, 12) - lireDate(debut)) / 864e5 + 0.99) : 7, jours = Array.from({ length: mois ? Math.ceil(n / 7) * 7 : 7 }, (_, i) => plusJours(debut, i));
   const aller = (x) => { V.jour = x; rafraichir(); }, pas = (s) => aller(mois ? iso(new Date(d.getFullYear(), d.getMonth() + s, 1, 12)) : plusJours(V.jour, 7 * s));
   const titre = mois ? d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : `Semaine du ${jourTexte(debut).replace(/^\S+ /, '')}`;
-  const carte = (s) => { const m = marque?.(s); return h('button', { class: `seance ${s.sport}${s.retour?.fait ? ' faite' : ''}`, title: s.titre, onclick: () => ouvrir(s) }, h('b', {}, s.sport === 'course' ? '🏃 ' : '💪 ', h('span', {}, s.titre)), h('small', {}, [s.heure, dureeTexte(dureeSeance(s, allures)), s.prioritaire && 'prioritaire'].filter(Boolean).join(' · ')), m && h('small', { class: 'marque ' + (m[1] || '') }, m[0])); };
+  const carte = (s) => { const m = marque?.(s); return h('button', { class: `seance ${s.sport}${s.retour?.fait ? ' faite' : ''}`, title: s.titre, onclick: () => ouvrir(s) }, h('b', {}, s.titre), h('small', {}, dureeTexte(dureeSeance(s, allures))), m && h('small', { class: 'marque ' + (m[1] || '') }, m[0])); };
   return h('section', { class: 'agenda' },
-    h('div', { class: 'ligne' }, h('button', { 'aria-label': 'Précédent', onclick: () => pas(-1) }, '‹'), h('h2', {}, titre), h('button', { 'aria-label': 'Suivant', onclick: () => pas(1) }, '›'), h('button', { onclick: () => aller(aujourdhui()) }, 'Aujourd’hui'),
+    h('div', { class: 'tete-agenda' }, h('h1', {}, titre), h('div', { class: 'fleches' }, h('button', { class: 'rond', 'aria-label': 'Précédent', onclick: () => pas(-1) }, icone('gauche')), h('button', { class: 'discret', onclick: () => aller(aujourdhui()) }, 'Aujourd’hui'), h('button', { class: 'rond', 'aria-label': 'Suivant', onclick: () => pas(1) }, icone('droite'))),
       h('div', { class: 'segments' }, [['semaine', 'Semaine'], ['mois', 'Mois']].map(([k, t]) => h('button', { class: V.mode === k ? 'actif' : '', onclick: () => { V.mode = k; rafraichir(); } }, t)))),
     h('div', { class: 'jours ' + V.mode }, jours.map((j, i) => h('div', { class: `jour${j === aujourdhui() ? ' aujourdhui' : ''}${mois && j.slice(0, 7) !== V.jour.slice(0, 7) ? ' dehors' : ''}` },
-      h('div', { class: 'date' }, h('button', { class: 'discret', title: 'Voir la semaine', onclick: () => { V.mode = 'semaine'; aller(j); } }, h('span', { class: 'nomjour' }, JOURS[i % 7].slice(0, 3) + ' '), lireDate(j).getDate()), ajouter && h('button', { class: 'discret plus', 'aria-label': `Ajouter une séance le ${jourTexte(j)}`, onclick: () => ajouter(j) }, '+')),
+      h('div', { class: 'date' }, h('button', { class: 'discret', title: 'Voir la semaine', onclick: () => { V.mode = 'semaine'; aller(j); } }, h('span', { class: 'nomjour' }, JOURS[i % 7].slice(0, 3) + ' '), lireDate(j).getDate()), ajouter && h('button', { class: 'discret plus', 'aria-label': `Ajouter une séance le ${jourTexte(j)}`, onclick: () => ajouter(j) }, icone('plus'))),
       seances.filter((s) => s.date === j).sort((a, b) => (a.heure || '99').localeCompare(b.heure || '99')).map(carte)))));
 }

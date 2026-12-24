@@ -60,7 +60,7 @@ export function ecranEditeur(retour) {
   function dessiner() {
     if (!premier) B.change = true; premier = false; const modeles = s.sport === 'course' ? MODELES_COURSE : MODELES_MUSCU; resume.textContent = resumeTexte();
     racine.replaceChildren(...[
-      h('div', { class: 'ligne' }, h('button', { onclick: () => retour(s.date) }, '‹ Agenda'), h('h2', {}, `${s.sport === 'course' ? '🏃 Course' : '💪 Muscu / calisthénie'} · ${a.nom}`)),
+      h('div', { class: 'ligne' }, h('button', { onclick: () => retour(s.date) }, '‹ Agenda'), h('h2', {}, `${s.sport === 'course' ? 'Course' : 'Muscu / calisthénie'} · ${a.nom}`)),
       h('section', { class: 'carte champs' }, champ('Titre', texte(s.titre, (v) => { s.titre = v; B.change = true; }, { maxlength: 120 }), 'grand'),
         champ('Date', h('input', { type: 'date', value: s.date, required: true, onchange: (e) => { if (e.target.value) { s.date = e.target.value; B.change = true; } } })), champ('Heure (facultatif)', h('input', { type: 'time', value: s.heure, onchange: (e) => { s.heure = e.target.value; B.change = true; } })),
         champ('Partir d’un modèle', choix([['', 'Choisir…'], ...modeles.map((m) => [m.cle, m.titre])], '', async (k) => { const m = modeles.find((x) => x.cle === k); if (!m) return; if ((B.change || !B.neuf) && !(await confirmer('Remplacer le contenu ?', 'Le modèle remplace les blocs actuels de cette séance.', 'Remplacer'))) { dessiner(); return; } s.blocs = m.blocs(); s.titre = m.titre; s.prioritaire = !!m.prioritaire; dessiner(); }, 'Modèle')),
