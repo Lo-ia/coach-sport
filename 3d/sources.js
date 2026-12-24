@@ -59,5 +59,8 @@ export const SOURCES = {
   schaber2021: { ref: 'Schaber et coll., 2021', url: doi('10.26603/001c.27975'), appui: 'Revue sur le Copenhagen : force et activité des adducteurs chez les sportifs.' },
   marusic2026: { ref: 'Marušič et coll., 2026', url: doi('10.1111/sms.70365'), appui: 'Copenhagen : l’appui long demande un effort plus grand aux adducteurs que l’appui court (15 personnes).' },
   saeterbakken2015: { ref: 'Saeterbakken et coll., 2015', url: doi('10.1055/s-0034-1398646'), appui: 'Rowing à un bras : oblique externe plus actif qu’à deux bras (résumé).' },
+  kotarsky2018: { ref: 'Kotarsky et coll., 2018', url: doi('10.1519/jsc.0000000000002345'), appui: 'Passer à des pompes de plus en plus dures fait gagner de la force au développé couché en 4 semaines (résumé, 23 hommes).' },
+  walker2023: { ref: 'Walker et coll., 2023', url: doi('10.70252/fjql7859'), appui: 'Muscle-up : la barre demande moins aux bras que les anneaux, mieux vaut commencer par elle (résumé, 10 hommes).' },
+  wang2023: { ref: 'Wang et Shan, 2023', url: doi('10.3390/bioengineering10070761'), appui: 'Planche : taille, poids et longueur des jambes changent la difficulté, la progression doit être individuelle (calcul sur 80 morphologies).' },
 };
 export const lienSource = (id) => SOURCES[id] ? `<a href="${SOURCES[id].url}" target="_blank" rel="noopener" title="${SOURCES[id].appui.replace(/"/g, '')}">${SOURCES[id].ref}</a>` : id;

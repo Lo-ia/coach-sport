@@ -1,9 +1,10 @@
 // Données gardées dans le navigateur de l'appareil. La clé Intervals est rangée à part : jamais dans une sauvegarde ni dans un lien.
 import { verifierAllures, verifierRetour, verifierSeance } from './seances.js';
 import { id } from './outils.js';
+import { verifierProgres } from './parcours.js';
 
 const CLE = 'appli-sport-v1', CLE_INTERVALS = 'appli-sport-intervals';
-const vide = () => ({ v: 1, espace: '', coach: { nom: '', athletes: [], seances: [], choisi: '' }, moi: { athlete: null, coach: '', allures: {}, seances: [] } });
+const vide = () => ({ v: 1, espace: '', coach: { nom: '', athletes: [], seances: [], choisi: '' }, moi: { athlete: null, coach: '', allures: {}, seances: [] }, progres: {} });
 const t = (x, n) => String(x ?? '').slice(0, n);
 
 export function verifierEtat(o) {
@@ -13,7 +14,7 @@ export function verifierEtat(o) {
   const athletes = (o.coach.athletes || []).map((a) => ({ id: t(a.id, 40) || id(), nom: t(a.nom, 60) || 'Sans nom', notes: t(a.notes, 2000), objectif: t(a.objectif, 300), moi: !!a.moi, chrono5: t(a.chrono5, 10), allures: verifierAllures(a.allures), intervals: /^i?\d+$/.test(a.intervals) ? String(a.intervals) : '' }));
   const seances = garder(o.coach.seances, (s) => { const q = { ...avecRetour(s), athlete: t(s.athlete, 40) }; if (s.intervals?.id) q.intervals = { id: s.intervals.id, athlete: t(s.intervals.athlete, 20), empreinte: t(s.intervals.empreinte, 20), le: t(s.intervals.le, 30) }; return q; });
   const m = o.moi, moi = { athlete: m.athlete?.id ? { id: t(m.athlete.id, 40), prenom: t(m.athlete.prenom, 60) } : null, coach: t(m.coach, 60), allures: verifierAllures(m.allures), seances: garder(m.seances, avecRetour) };
-  verifierEtat.ecartees = ecartees; return { v: 1, espace: ['coach', 'athlete'].includes(o.espace) ? o.espace : '', coach: { nom: t(o.coach.nom, 60), athletes, seances: seances.filter((s) => athletes.some((a) => a.id === s.athlete)), choisi: t(o.coach.choisi, 40) }, moi };
+  verifierEtat.ecartees = ecartees; return { v: 1, espace: ['coach', 'athlete'].includes(o.espace) ? o.espace : '', coach: { nom: t(o.coach.nom, 60), athletes, seances: seances.filter((s) => athletes.some((a) => a.id === s.athlete)), choisi: t(o.coach.choisi, 40) }, moi, progres: verifierProgres(o.progres) };
 }
 
 export let etat = vide();

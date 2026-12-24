@@ -202,13 +202,15 @@ function poseBrute(p, materiel) {
   return { P, D, J, M };
 }
 
+// Levier : point à la distance l d'un centre [y, z], angle a depuis la verticale basse, positif vers l'avant. Sert aux épaules bras tendus autour d'une barre ou des mains.
+const levier = ({ c, a, l }) => v3(0, c[0] - l * Math.cos(a * D2R), c[1] + l * Math.sin(a * D2R));
 // Ancres : on déplace le bassin pour qu'un point (pointes des pieds, barre) reste sur sa cible.
 export function calculerPose(p, materiel, ancres) {
   let R = poseBrute(p, materiel);
   for (const a of ancres || []) {
     const ax = a.axes || [1, 1, 1];
     for (let i = 0; i < 4; i++) {
-      const but = typeof a.vers === 'string' ? R.J[a.vers] : V(a.vers), e = but.clone().sub(R.J[a.point]);
+      const but = a.vers === 'levier' ? levier(p.levier) : typeof a.vers === 'string' ? R.J[a.vers] : V(a.vers), e = but.clone().sub(R.J[a.point]);
       const d = [e.x * ax[0], e.y * ax[1], e.z * ax[2]];
       if (Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]) < 1e-5) break;
       p = { ...p, bassin: { ...p.bassin, pos: p.bassin.pos.map((q, j) => q + d[j]) } };

@@ -7,15 +7,21 @@ export const equivalent = (id) => exercice(exercice(id)?.paire) || null;
 export const FAMILLES = { salle: 'Salle', calisthenie: 'Calisthénie' };
 
 // Exercices tenus (en secondes) et leurs équivalents en répétitions : la dose ne se transpose pas d'un genre à l'autre. Doses du programme d'origine, sinon usage d'entraîneur.
-const TENUS = ['equilibre-mur', 'planche', 'planche-laterale', 'copenhagen'];
-const DOSES = { 'equilibre-mur': '30-45 s', planche: '30-45 s', 'planche-laterale': '30-45 s', copenhagen: '8-12 s', 'elevation-laterale': '12-20', roulette: '8-12', pallof: '10-12', 'adducteurs-machine': '12-15' };
-const COTES = { 'souleve-une-jambe': 'par jambe', 'pont-une-jambe': 'par jambe', 'fente-bulgare': 'par jambe', 'fente-bulgare-halteres': 'par jambe', 'mollets-un-pied': 'par jambe', 'rowing-un-bras': 'par bras', 'rowing-archer': 'par bras', 'planche-laterale': 'par côté', pallof: 'par côté', copenhagen: 'par côté' };
+const TENUS = ['equilibre-mur', 'planche', 'planche-laterale', 'copenhagen', 'chaise-mur', 'hollow', 'marche-fermier', 'marche-ours', 'front-lever-groupe', 'front-lever-groupe-avance', 'front-lever-une-jambe', 'front-lever-ecart', 'front-lever', 'back-lever-groupe', 'back-lever', 'planche-inclinee', 'grenouille', 'planche-groupee', 'planche-ecart', 'full-planche', 'equilibre-libre', 'l-sit-groupe', 'l-sit-une-jambe', 'l-sit', 'drapeau-groupe', 'drapeau'];
+const DOSES = { 'equilibre-mur': '30-45 s', planche: '30-45 s', 'planche-laterale': '30-45 s', copenhagen: '8-12 s', 'elevation-laterale': '12-20', roulette: '8-12', pallof: '10-12', 'adducteurs-machine': '12-15',
+  'goblet-squat': '8-12', 'chaise-mur': '30-45 s', 'crunch-machine': '10-15', hollow: '20-40 s', 'pull-over-poulie': '10-15', 'marche-fermier': '30-40 s', 'marche-ours': '20-30 s', 'planche-inclinee': '10-20 s', grenouille: '10-30 s', 'equilibre-libre': '10-20 s',
+  'traction-negative': '3-5', 'traction-poitrine': '3-6', 'traction-archer': '3-6', 'traction-un-bras': '1-3', 'muscle-up': '1-3', 'skin-the-cat': '3-5', 'pompe-pseudo-planche': '5-8', 'pompe-pike-surelevee': '5-8', 'pompe-equilibre': '3-6', 'pompe-archer': '5-8', 'pompe-une-main': '3-5', pistol: '3-6', 'pistol-banc': '5-8', 'dragon-flag-groupe': '5-8', 'dragon-flag': '3-5', 'souleve-de-terre': '5-8' };
+const COTES = { 'souleve-une-jambe': 'par jambe', 'pont-une-jambe': 'par jambe', 'fente-bulgare': 'par jambe', 'fente-bulgare-halteres': 'par jambe', 'mollets-un-pied': 'par jambe', 'rowing-un-bras': 'par bras', 'rowing-archer': 'par bras', 'planche-laterale': 'par côté', pallof: 'par côté', copenhagen: 'par côté',
+  pistol: 'par jambe', 'pistol-banc': 'par jambe', 'fente-arriere-halteres': 'par jambe', 'fente-avant': 'par jambe', 'montee-banc-halteres': 'par jambe', 'montee-banc': 'par jambe', 'front-lever-une-jambe': 'par jambe', 'l-sit-une-jambe': 'par jambe', 'traction-archer': 'par bras', 'traction-un-bras': 'par bras', 'pompe-archer': 'par bras', 'pompe-une-main': 'par bras',
+  'rotation-externe-poulie': 'par côté', 'rotation-externe-sol': 'par côté', 'dead-bug': 'par côté', 'dead-bug-poulie': 'par côté', 'drapeau-groupe': 'par côté', drapeau: 'par côté' };
+// Dose proposée quand on choisit un exercice : figures tenues par défaut 5 à 10 s, sinon 8 à 12 répétitions.
+export const doseDe = (id) => [DOSES[id] || (TENUS.includes(id) ? '5-10 s' : '8-12'), COTES[id]].filter(Boolean).join(' ');
 export const tenu = (x) => /\d\s*s\b/i.test(x.reps || '');
 // Version maison (ou salle) d'une séance : chaque exercice de l'autre famille est remplacé par son équivalent ; ni la charge ni la consigne propre à l'exercice ne se transposent.
 export function basculer(x, famille) {
   const e = exercice(x.exo); if (!e || e.famille === famille || !equivalent(x.exo)) return x;
   const y = { ...x, exo: e.paire, charge: '' }; if (x.note) y.note = '';
-  if (x.reps) y.reps = [TENUS.includes(e.paire) !== TENUS.includes(x.exo) ? DOSES[e.paire] : x.reps.replace(/ par (jambe|bras|côté)$/, ''), COTES[e.paire]].filter(Boolean).join(' ');
+  if (x.reps) y.reps = [TENUS.includes(e.paire) !== TENUS.includes(x.exo) ? DOSES[e.paire] || doseDe(e.paire).replace(/ par (jambe|bras|côté)$/, '') : x.reps.replace(/ par (jambe|bras|côté)$/, ''), COTES[e.paire]].filter(Boolean).join(' ');
   return y;
 }
 export const blocsVus = (s) => (s.retour?.version ? s.blocs.map((b) => ({ ...b, exos: b.exos.map((x) => basculer(x, s.retour.version)) })) : s.blocs);
@@ -53,4 +59,11 @@ export const MODELES_MUSCU = [
     { nom: 'Tour 3', exos: [p('dips', 3, '6-10', '1-2', 90), p('curl-halteres', 3, '8-12', '1-2', 90)] }] },
   { cle: 'cali_legere', titre: 'Calisthénie légère', blocs: () => [
     { nom: 'Circuit', exos: [p('pont-une-jambe', 3, '10-15 par jambe', '3', 60), p('planche-laterale', 3, '30-45 s par côté', '2-3', 60), p('releve-jambes', 3, '8-12', '1-2', 60), p('mollets-un-pied', 3, '12-15 par jambe', '3', 60), p('traction-supination', 3, '10-12', '2', 60)] }] },
+  { cle: 'cali_figures', titre: 'Figures, haut du corps', blocs: () => [
+    { nom: 'Figures, frais', exos: [p('front-lever-groupe', 4, '8-12 s', '2', 120), p('grenouille', 4, '10-30 s', '2', 90)] },
+    { nom: 'Force', exos: [p('traction-poitrine', 3, '3-6', '1-2', 120), p('pompe-pseudo-planche', 3, '5-8', '1-2', 120)] },
+    { nom: 'Compléments', exos: [p('pompe-pike-surelevee', 3, '5-8', '1-2', 90), p('l-sit-groupe', 3, '10-15 s', '2', 60)] }] },
+  { cle: 'jambes_maison', titre: 'Jambes sans matériel', blocs: () => [
+    { nom: 'Bloc principal', exos: [p('pistol-banc', 3, '5-8 par jambe', '2', 90), p('nordic', 3, '3-6', '2', 120)] },
+    { nom: 'Compléments', exos: [p('fente-avant', 3, '8-12 par jambe', '2', 60), p('mollets-un-pied', 3, '10-15 par jambe', '1-2', 60), p('hollow', 3, '20-40 s', '2', 60)] }] },
 ];

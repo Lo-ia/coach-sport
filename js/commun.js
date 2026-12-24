@@ -4,6 +4,8 @@ import { SOURCES } from '../3d/sources.js';
 import { FAMILLES, equivalent, exercice } from './muscu.js';
 import { dureeSeance } from './agenda.js';
 import { icone } from './icones.js';
+import { PARCOURS, reussies } from './parcours.js';
+import { etat, sauver } from './stockage.js';
 import { JOURS, aujourdhui, dureeTexte, h, iso, jourTexte, lireDate, lundiDe, plusJours } from './outils.js';
 
 export const EFFORTS = ['Repos', 'Très facile', 'Facile', 'Modéré', 'Un peu dur', 'Dur', 'Dur', 'Très dur', 'Très dur', 'Presque maximal', 'Maximal'];   // échelle d'effort 0-10 (CR-10)
@@ -68,11 +70,33 @@ export function ouvrirExercice(idExo, choisir) {
   afficher(idExo);
 }
 const simple = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+// ---------- Parcours vers les figures ----------
+// L'avancée est celle de la personne qui s'entraîne : dans l'espace coach on voit seulement les étapes.
+function ouvrirParcours(p, choisir, fini) {
+  const corps = h('div'), perso = !location.hash.startsWith('#/coach') && !choisir, f = fenetre(p.nom, corps, { fermee: fini });
+  const noter = (n) => { etat.progres = { ...etat.progres, [p.id]: n }; sauver(); dessiner(); };
+  function dessiner() {
+    const n = perso ? reussies(etat.progres, p) : -1;
+    corps.replaceChildren(h('div', {}, h('div', { class: 'etapes' }, p.etapes.map((e, i) => h('button', { class: `mouvement${i === n ? ' ici' : ''}${i < n ? ' passee' : ''}`, 'aria-current': i === n ? 'step' : null, onclick: () => ouvrirExercice(e.exo, choisir && ((x) => { f.fermer(); choisir(x); })) }, vignette(e.exo), h('span', {}, h('b', {}, exercice(e.exo).nom), h('small', {}, `Objectif : ${e.but}`)), i < n ? h('span', { class: 'complet' }, icone('fait')) : icone('droite')))),
+      perso && (n < p.etapes.length ? h('button', { class: 'principal geant', onclick: () => { noter(n + 1); message(n + 1 === p.etapes.length ? 'Figure réussie, bravo !' : 'Bravo, étape suivante !'); } }, n + 1 === p.etapes.length ? 'Figure réussie' : 'Objectif atteint') : h('p', { class: 'complet reussie' }, 'Figure réussie !')),
+      perso && n > 0 && h('button', { class: 'discret large', onclick: () => noter(n - 1) }, 'Revenir à l’étape d’avant'),
+      h('details', { class: 'consigne' }, h('summary', {}, 'Bon à savoir'), h('p', {}, 'Travaille l’étape 2 à 3 fois par semaine, au début de la séance, et garde des séries propres. En cas de douleur à l’épaule, au coude ou au poignet, reviens à l’étape d’avant.'), h('p', {}, 'Ces objectifs sont des repères d’entraîneurs, pas des seuils prouvés par des études.'),
+        p.src.map((x) => h('p', {}, h('a', { href: SOURCES[x].url, target: '_blank', rel: 'noopener' }, SOURCES[x].ref), ` : ${SOURCES[x].appui}`)))));
+  }
+  dessiner();
+}
+function carteParcours(p, choisir, refaire) {
+  const perso = !location.hash.startsWith('#/coach') && !choisir, n = perso ? reussies(etat.progres, p) : 0, total = p.etapes.length;
+  return h('button', { class: 'figure', onclick: () => ouvrirParcours(p, choisir, refaire) }, vignette(p.etapes.at(-1).exo), h('span', {}, h('b', {}, p.nom), h('small', {}, n === total ? 'Réussie' : n ? `Étape ${n + 1} sur ${total}` : `${total} étapes`), perso && n > 0 && h('span', { class: 'jauge' }, Array.from({ length: total }, (_, i) => h('i', { class: i < n ? 'fait' : '' })))));
+}
+
 export function bibliotheque(choisir, famille = '') {
   const liste = h('div', { class: 'galerie' }), cherche = h('input', { type: 'search', placeholder: 'Chercher', 'aria-label': 'Chercher un exercice', oninput: () => remplir() });
-  let f = famille; const boutons = [['', 'Tous'], ...Object.entries(FAMILLES)].map(([k, n]) => h('button', { class: k === f ? 'actif' : '', onclick: (e) => { f = k; boutons.forEach((b) => b.classList.toggle('actif', b === e.currentTarget)); remplir(); } }, n));
+  let f = famille; const boutons = [['', 'Tous'], ...Object.entries(FAMILLES), ['figures', 'Figures']].map(([k, n]) => h('button', { class: k === f ? 'actif' : '', onclick: (e) => { f = k; boutons.forEach((b) => b.classList.toggle('actif', b === e.currentTarget)); remplir(); } }, n));
   function remplir() {
-    const q = simple(cherche.value), l = EXERCICES.filter((e) => (!f || e.famille === f) && simple(e.nom).includes(q));
+    const q = simple(cherche.value); liste.className = f === 'figures' ? 'figures' : 'galerie';
+    if (f === 'figures') { const l = PARCOURS.filter((p) => simple(p.nom).includes(q)); liste.replaceChildren(...(l.length ? l.map((p) => carteParcours(p, choisir, remplir)) : [h('p', { class: 'vide' }, 'Aucune figure trouvée.')])); return; }
+    const l = EXERCICES.filter((e) => (!f || e.famille === f) && simple(e.nom).includes(q));
     liste.replaceChildren(...l.map((e) => h('button', { class: 'tuile', onclick: () => ouvrirExercice(e.id, choisir) }, vignette(e.id), h('b', {}, e.nom))));
     if (!l.length) liste.append(h('p', { class: 'vide' }, 'Aucun exercice trouvé.'));
   }

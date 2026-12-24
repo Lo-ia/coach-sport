@@ -25,7 +25,7 @@ export async function recevoir(texte, rafraichir) {
   if (!n) throw new Error('Ce lien ne contient aucune séance.');
   if (p.type === 'programme') return recevoirProgramme(p, combien, rafraichir);
   const m = etat.moi; if (monEspace().direct) throw new Error('Sur cet appareil, tes séances viennent déjà de l’espace coach.');
-  if (m.athlete && m.athlete.id !== p.athlete.id) { if (!(await confirmer('Changer de personne ?', `Cet appareil contient les séances de ${m.athlete.prenom}. Le lien est pour ${p.athlete.prenom}. Continuer remplace tout, y compris les séances notées.`, 'Remplacer', true))) return; m.seances = []; }
+  if (m.athlete && m.athlete.id !== p.athlete.id) { if (!(await confirmer('Changer de personne ?', `Cet appareil contient les séances de ${m.athlete.prenom}. Le lien est pour ${p.athlete.prenom}. Continuer remplace tout, y compris les séances notées et les étapes de figures.`, 'Remplacer', true))) return; m.seances = []; etat.progres = {}; }
   Object.assign(m, { athlete: p.athlete, coach: p.coach, allures: p.allures, seances: fusionner(m.seances, p) }); etat.espace = 'athlete'; jourVu = ''; sauver();
   message(`${combien} ajoutée${n > 1 ? 's' : ''} à ton agenda.`); aller('/moi/jour'); rafraichir();
 }

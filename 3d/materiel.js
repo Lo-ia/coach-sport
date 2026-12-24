@@ -60,12 +60,25 @@ export class Materiel {
           const bras = [-1, 1].map(() => { const q = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1, 0.045), MAT.pied_banc); q.castShadow = true; this.g.add(q); return q; });
           this.rouleau = { r, bras, d: m.recul || 0.095, demi: (m.long || 0.42) / 2 + 0.02 };
         }
+      } else if (m.type === 'boite') {   // pièce simple, inclinée ou non : coussin, plaque, rail
+        const o = new THREE.Mesh(new THREE.BoxGeometry(...m.taille), MAT[m.mat || 'pied_banc']); o.position.set(...m.centre); o.rotation.x = (m.angle || 0) * Math.PI / 180; o.castShadow = o.receiveShadow = true; this.g.add(o);
+      } else if (m.type === 'tube') {
+        const o = new THREE.Mesh(new THREE.CylinderGeometry(m.rayon, m.rayon, m.long, 24), MAT[m.mat || 'pied_banc']); if (m.axe === 'x') o.rotation.z = Math.PI / 2; if (m.axe === 'z') o.rotation.x = Math.PI / 2; o.position.set(...m.centre); o.castShadow = true; this.g.add(o);
+      } else if (m.type === 'platine') {   // plateau de presse : reste sous les pieds
+        this.platine = new THREE.Mesh(new THREE.BoxGeometry(...m.taille), MAT.pied_banc); this.platine.castShadow = true; this.demiPlatine = m.taille[1] / 2; this.g.add(this.platine);
+      } else if (m.type === 'boudin') {   // boudin mobile (genoux ou poitrine), tenu par deux bras autour d'un axe fixe : pivot [y, z]
+        const f = (geo, mat) => { const o = new THREE.Mesh(geo, mat); o.castShadow = true; this.g.add(o); return o; }, demi = m.long / 2 + 0.02, r = f(new THREE.CylinderGeometry(m.rayon, m.rayon, m.long, 24), MAT.banc); r.rotation.z = Math.PI / 2;
+        this.boudin = { r, bras: [-1, 1].map(() => f(new THREE.BoxGeometry(0.03, 1, 0.04), MAT.pied_banc)), demi, suit: m.suit, d: m.d, pivot: m.pivot };
+      } else if (m.type === 'haltere_mains') {   // un seul haltère, vertical, tenu à deux mains contre la poitrine
+        const grp = new THREE.Group(); grp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.18, 12), MAT.metal));
+        for (const y of [-0.12, 0.12]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(m.rayon || 0.07, m.rayon || 0.07, 0.08, 6), MAT.haltere); t.position.y = y; t.castShadow = true; grp.add(t); }
+        this.g.add(grp); (this.halteres ||= {}).m = grp;
       } else if (m.type === 'tapis') {
         const o = new THREE.Mesh(new THREE.BoxGeometry(...m.taille), MAT.tapis); o.position.set(...m.centre); o.receiveShadow = true; this.g.add(o);
       } else if (m.type === 'mur') {
         const o = new THREE.Mesh(new THREE.BoxGeometry(m.largeur || 1.6, m.hauteur, 0.06), MAT.mur); o.position.set(0, m.hauteur / 2, m.z - 0.03); o.receiveShadow = true; this.g.add(o);
       } else if (m.type === 'halteres') {
-        this.halteres = {};
+        this.halteres ||= {};
         for (const c of m.cotes || ['g', 'd']) {
           const grp = new THREE.Group(), poignee = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.16, 12), MAT.metal);
           poignee.rotation.z = Math.PI / 2; grp.add(poignee);
@@ -135,7 +148,13 @@ export class Materiel {
     for (let i = 0; i < 5; i++) { const o = boite(0.28, 0.045, 0.10, 0, 0.34 + i * 0.05, zp, MAT.metal); this.pile.add(o); }
     this.tirant = tube(0.0045, 1, 0, 1, zp, 'y', MAT.metal); this.repos = m.repos; this.sommet = h;
   }
-  maj({ M, J }) {
+  maj({ M, J, D, P }) {
+    if (this.platine) { this.platine.quaternion.copy(D.foot_l); this.platine.position.copy(J.cheville_g).add(J.cheville_d).multiplyScalar(0.5).add(v3(0, -0.076 - this.demiPlatine, 0.05).applyQuaternion(D.foot_l)); }
+    if (this.boudin) {
+      const B = this.boudin, p = B.suit === 'genoux' ? J.genou_g.clone().add(J.genou_d).multiplyScalar(0.5).add(v3(...B.d)) : P.spine_03.clone().add(v3(...B.d).applyQuaternion(D.spine_03)); p.x = 0; B.r.position.copy(p);
+      const g = v3(0, ...B.pivot), d = p.clone().sub(g); B.bras.forEach((q, i) => { q.position.copy(g).addScaledVector(d, 0.5); q.position.x = (i ? 1 : -1) * B.demi; q.scale.y = d.length(); q.quaternion.setFromUnitVectors(v3(0, 1, 0), d.clone().normalize()); });
+    }
+    if (this.halteres?.m && M.tenu?.g && M.tenu?.d) this.halteres.m.position.copy(M.tenu.g.centre).add(M.tenu.d.centre).multiplyScalar(0.5);
     for (const [c, k] of Object.entries(this.coussins || {})) {
       const s = c === 'g' ? 1 : -1, g = J['genou_' + c], h = J['hanche_' + c], ch = J['cheville_' + c], a = Math.atan2(g.x - h.x, g.z - h.z);
       const dans = v3(-s * Math.cos(a), 0, s * Math.sin(a)), relie = (o, p, q) => { const d = q.clone().sub(p); o.position.copy(p).addScaledVector(d, 0.5); o.scale.y = d.length(); o.quaternion.setFromUnitVectors(v3(0, 1, 0), d.normalize()); };

@@ -1,6 +1,6 @@
 // Création et modification d'une séance (espace coach). Le brouillon reste en mémoire si l'on change d'écran avant d'enregistrer.
 import { MODELES_COURSE, ZONES, allureTexte, cibleTexte, distanceTexte, lireAllure, metres, temps, total } from './course.js';
-import { FAMILLES, MODELES_MUSCU, basculer, dureeMuscu, equivalent, exercice, nomExo } from './muscu.js';
+import { FAMILLES, MODELES_MUSCU, basculer, doseDe, dureeMuscu, equivalent, exercice, nomExo } from './muscu.js';
 import { bibliotheque, confirmer, essayer, fenetre, message, ouvrirExercice } from './commun.js';
 import { athlete, etat, sauver, seance } from './stockage.js';
 import { verifierSeance } from './seances.js';
@@ -43,11 +43,11 @@ export function ecranEditeur(retour) {
         (v) => { const [g, z] = v.split(':'); e.cible = g === 'zone' ? { genre: g, zone: z } : g === 'fc' ? { genre: g, zone: +z } : g === 'allure' ? { genre: g, min: 230, max: 237 } : { genre: 'libre' }; dessiner(); }, 'Cible'),
       detail, h('label', { class: 'case', title: 'L’étape se termine quand l’athlète appuie sur LAP' }, h('input', { type: 'checkbox', checked: e.lap, onchange: (x) => { e.lap = x.target.checked; maj(); } }), 'fin au bouton LAP'), outils(b.etapes, i, dessiner, 'l’étape'));
   }
-  const nouvelExo = (i) => ({ exo: i, series: 3, reps: '8-12', charge: '', rir: '2', repos: 90, note: '' });
+  const nouvelExo = (i) => ({ exo: i, series: 3, reps: doseDe(i), charge: '', rir: '2', repos: 90, note: '' });
   const choisirExo = (f) => { const w = fenetre('Choisir un exercice', bibliotheque((i) => { w.fermer(); f(i); }), { large: true }); };
   function exoMuscu(b, x, i) {
     const autre = equivalent(x.exo), maj = (k) => (v) => { x[k] = v; majResume(); };
-    return h('div', { class: 'prescrit' }, h('div', { class: 'ligne' }, h('b', {}, nomExo(x)), exercice(x.exo) && h('button', { class: 'discret', onclick: () => ouvrirExercice(x.exo) }, 'Voir en 3D'), h('button', { class: 'discret', onclick: () => choisirExo((n) => { x.exo = n; delete x.nom; dessiner(); }) }, 'Changer'), outils(b.exos, i, dessiner, 'l’exercice')),
+    return h('div', { class: 'prescrit' }, h('div', { class: 'ligne' }, h('b', {}, nomExo(x)), exercice(x.exo) && h('button', { class: 'discret', onclick: () => ouvrirExercice(x.exo) }, 'Voir en 3D'), h('button', { class: 'discret', onclick: () => choisirExo((n) => { if (n !== x.exo) x.reps = doseDe(n); x.exo = n; delete x.nom; dessiner(); }) }, 'Changer'), outils(b.exos, i, dessiner, 'l’exercice')),
       autre && h('small', {}, `Équivalent ${FAMILLES[autre.famille].toLowerCase()} : ${autre.nom} (l’athlète peut basculer)`),
       h('div', { class: 'champs' }, champ('Séries', nombre(x.series, 1, 20, maj('series'), 'Séries')), champ('Répétitions ou durée', texte(x.reps, maj('reps'), { maxlength: 40 })), champ('Charge', texte(x.charge, maj('charge'), { maxlength: 40, placeholder: 'ex. 40 kg' })), champ('Reps en réserve', texte(x.rir, maj('rir'), { maxlength: 10 })), champ('Repos (s)', nombre(x.repos, 0, 900, maj('repos'), 'Repos en secondes')), champ('Consigne', texte(x.note, maj('note'), { maxlength: 300 }), 'grand')));
   }

@@ -3,6 +3,7 @@ import { EXERCICES } from '../3d/exercices.js';
 import { ZONES, allureTexte } from './course.js';
 import { verifierSeance } from './seances.js';
 import { id } from './outils.js';
+import { PARCOURS } from './parcours.js';
 
 const EXEMPLE = { seances: [
   { sport: 'course', date: '2027-01-05', heure: '11:30', titre: 'Seuil 3 × 1600 m', prioritaire: true, note: 'Régulier, jamais à fond', blocs: [
@@ -18,6 +19,8 @@ export function demande({ athlete, du, au, objectif, contraintes, seancesPassees
     'Règles : jamais de jambes lourdes la veille d’une séance de course rapide ; au moins un jour facile entre deux séances rapides ; reste prudent sur le volume.', '',
     'Zones d’allure (« genre » : « zone ») :', ...zones, '',
     'Exercices disponibles (« exo »), chacun avec son équivalent sans machine :', ...EXERCICES.filter((e) => e.famille === 'salle').map((e) => { const c = EXERCICES.find((x) => x.id === e.paire); return `- ${e.id} (${e.nom}) = ${c.id} (${c.nom})`; }), '',
+    'Figures de calisthénie et leurs étapes, sans équivalent en salle (seulement si l’objectif le demande ; les figures tenues se prescrivent en secondes, ex. « 8-12 s ») :', ...PARCOURS.map((p) => `- ${p.nom} : ${p.etapes.map((x) => x.exo).join(' → ')}`),
+    `- Autres : ${EXERCICES.filter((e) => !e.paire && !PARCOURS.some((p) => p.etapes.some((x) => x.exo === e.id))).map((e) => e.id).join(', ') || 'aucune'}`, '',
     'Réponds UNIQUEMENT avec un bloc JSON de cette forme, sans commentaire. Durées en secondes, distances en mètres. « lap: true » = l’athlète appuie sur LAP pour finir l’étape. Autres cibles possibles : {"genre":"fc","zone":2}, {"genre":"allure","min":230,"max":236} (secondes par km), {"genre":"libre"}.', '',
     JSON.stringify(EXEMPLE, null, 1)].join('\n');
 }
