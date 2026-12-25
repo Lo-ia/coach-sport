@@ -52,6 +52,8 @@ const MAINS = {
     pouce: [[0.42, -0.62, 0.66], [0.55, 0.12, 0.83], [0.45, 0.75, 0.5]] },
   sol: { doigts: { index: [-14, -4, -2], middle: [-14, -4, -2], ring: [-14, -4, -2], pinky: [-14, -4, -2] },
     pouce: [[0.62, -0.77, 0.1], [0.72, -0.69, 0.0], [0.8, -0.6, 0.0]] },
+  creux: { doigts: { index: [16, 20, 14], middle: [18, 22, 14], ring: [18, 22, 14], pinky: [16, 22, 14] },   // main posée en creux autour d'une cuisse, du casque ou des orteils
+    pouce: [[0.66, -0.70, 0.28], [0.80, -0.45, 0.4], [0.86, -0.25, 0.45]] },
   libre: { doigts: { index: [-6, 2, 2], middle: [-3, 4, 3], ring: [0, 6, 4], pinky: [2, 8, 5] }, pouce: [[0.72, -0.62, 0.32], [0.86, -0.42, 0.3], [0.93, -0.28, 0.25]] },
 };
 const PAUME = { long: 0.096, epais: 0.03 }; // centre de la barre dans la main : distance au poignet, et devant la paume
@@ -166,6 +168,12 @@ function poserJambe(c, p, P, D) {
     P['foot_' + x] = P['calf_' + x].clone().add(tourne(D['calf_' + x], r.m0));
     D['foot_' + x] = D['calf_' + x].clone().multiply(eul(pd.extension || 0, s * (pd.tourne || 0), s * (pd.eversion || 0)));   // eversion : plante du pied tournée vers l'extérieur ; tourne : pointe vers l'extérieur
   }
+  // Hanche : la rotation de la cuisse autour de l'os se répartit sur la longueur, et une articulation à mi-chemin arrondit la fesse et l'aine.
+  const plein = D['thigh_' + x], relC = D.pelvis.clone().invert().multiply(plein), t0c = r.t0.clone().normalize();
+  const direct = new THREE.Quaternion().setFromUnitVectors(t0c, tourne(relC, t0c)), tors = direct.clone().invert().multiply(relC);
+  D['thigh_tors_' + x] = plein;
+  D['thigh_' + x] = D.pelvis.clone().multiply(direct).multiply(new THREE.Quaternion().slerp(tors, 0.4));
+  D['thigh_demi_' + x] = D.pelvis.clone().multiply(new THREE.Quaternion().slerp(direct, 0.5));
   P['ball_' + x] = P['foot_' + x].clone().add(tourne(D['foot_' + x], ecart('foot_' + x, 'ball_' + x)));
   D['ball_' + x] = pd.orteilsAuSol ? lacet : D['foot_' + x].clone().multiply(eul(pd.orteils || 0, 0, 0));
 }

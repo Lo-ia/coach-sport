@@ -3,7 +3,7 @@ import { EXERCICES } from '../3d/exercices.js';
 import { SOURCES } from '../3d/sources.js';
 import { FAMILLES, TYPES, equivalent, exercice } from './muscu.js';
 import { dureeSeance } from './agenda.js';
-import { cibleTexte, essentiel, foisTexte, mesureTexte, pauseTexte, profil, repereTexte } from './course.js';
+import { cibleTexte, essentiel, foisTexte, mesureTexte, nomComplet, nomSeance, pauseTexte, profil, repereTexte } from './course.js';
 import { icone } from './icones.js';
 import { PARCOURS, reussies } from './parcours.js';
 import { etat, sauver } from './stockage.js';
@@ -24,7 +24,7 @@ export function fenetre(titre, contenu, { large, fermee } = {}) {
   let ferme = false; const fermer = () => { if (ferme) return; ferme = true; if (d.open) d.close(); d.remove(); fermee?.(); };
   d.append(h('div', { class: 'tete' }, h('h2', {}, titre), h('button', { class: 'rond', 'aria-label': 'Fermer', onclick: fermer }, icone('fermer'))), h('div', { class: 'corps' }, contenu));
   d.addEventListener('close', fermer); d.addEventListener('click', (e) => { if (e.target === d) fermer(); });
-  document.body.append(d); d.showModal(); return { fermer, element: d };
+  document.body.append(d); d.showModal(); return { fermer, element: d, titre: (t) => { d.querySelector('.tete h2').textContent = t; d.setAttribute('aria-label', t); } };
 }
 export const confirmer = (titre, texte, action = 'Oui', danger = false) => new Promise((oui) => {
   let r = false; const f = fenetre(titre, [h('p', {}, texte), h('div', { class: 'actions' }, h('button', { onclick: () => f.fermer() }, 'Annuler'), h('button', { class: danger ? 'danger' : 'principal', onclick: () => { r = true; f.fermer(); } }, action))], { fermee: () => oui(r) });
@@ -120,9 +120,9 @@ function bibliothequeMuscu(choisir) {
 
 // ---------- Une séance de course : dessin, essentiel, déroulé ----------
 export const graphique = (s, allures) => h('div', { class: 'profil', 'aria-hidden': 'true' }, profil(s, allures).map((e) => { const i = h('i'); i.style.flexGrow = Math.max(12, e.s); i.style.height = `${Math.round(e.force * 100)}%`; if (e.force > 0.4) i.className = 'vif'; return i; }));
-export function cleCourse(s, allures) {
+export function cleCourse(s, allures, dejaDit = '') {
   const e = essentiel(s, allures), petit = [e.tour && `${e.tour} par tour`, e.recup && `récupération ${e.recup}`, e.entre].filter(Boolean).join(' · ');
-  return h('section', { class: 'cle' }, h('b', { class: e.gros.length > 16 ? 'long' : '' }, e.gros), e.allure && h('span', { class: 'allure' }, e.allure), petit && h('small', {}, petit), graphique(s, allures));
+  return h('section', { class: 'cle' }, !(e.allure && dejaDit.includes(e.gros)) && h('b', { class: e.gros.length > 16 ? 'long' : '' }, e.gros), e.allure && h('span', { class: 'allure' }, e.allure), petit && h('small', {}, petit), graphique(s, allures));
 }
 export const derouleCourse = (s, allures) => h('details', { class: 'consigne' }, h('summary', {}, 'Déroulé'), h('ul', { class: 'deroule' }, s.blocs.map((b) => h('li', {}, h('b', {}, [b.nom, foisTexte(b)].filter(Boolean).join(' · ')), b.etapes.map((x) => { const r = x.valeur !== 1000 && repereTexte(x, allures); return h('span', {}, `${mesureTexte(x)} · ${cibleTexte(x.cible, allures)}${r ? ` (${r})` : ''}`); }), pauseTexte(b) && h('span', {}, `Pause · ${pauseTexte(b)}`)))));
 
@@ -133,7 +133,7 @@ export function agenda({ seances, allures, ouvrir, ajouter, marque, rafraichir }
   const n = mois ? Math.ceil((new Date(d.getFullYear(), d.getMonth() + 1, 0, 12) - lireDate(debut)) / 864e5 + 0.99) : 7, jours = Array.from({ length: mois ? Math.ceil(n / 7) * 7 : 7 }, (_, i) => plusJours(debut, i));
   const aller = (x) => { V.jour = x; rafraichir(); }, pas = (s) => aller(mois ? iso(new Date(d.getFullYear(), d.getMonth() + s, 1, 12)) : plusJours(V.jour, 7 * s));
   const titre = mois ? d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : `Semaine du ${jourTexte(debut).replace(/^\S+ /, '')}`;
-  const carte = (s) => { const m = marque?.(s); return h('button', { class: `seance ${s.sport}${s.retour?.fait ? ' faite' : ''}`, title: s.titre, onclick: () => ouvrir(s) }, h('b', {}, s.titre), h('small', {}, dureeTexte(dureeSeance(s, allures))), m && h('small', { class: 'marque ' + (m[1] || '') }, m[0])); };
+  const carte = (s) => { const m = marque?.(s); return h('button', { class: `seance ${s.sport}${s.retour?.fait ? ' faite' : ''}`, title: nomComplet(s, allures), onclick: () => ouvrir(s) }, h('b', {}, nomSeance(s, allures)), !nomSeance(s, allures).includes(dureeTexte(dureeSeance(s, allures))) && h('small', {}, dureeTexte(dureeSeance(s, allures))), m && h('small', { class: 'marque ' + (m[1] || '') }, m[0])); };
   return h('section', { class: 'agenda' },
     h('div', { class: 'tete-agenda' }, h('h1', {}, titre), h('div', { class: 'fleches' }, h('button', { class: 'rond', 'aria-label': 'Précédent', onclick: () => pas(-1) }, icone('gauche')), h('button', { class: 'discret', onclick: () => aller(aujourdhui()) }, 'Aujourd’hui'), h('button', { class: 'rond', 'aria-label': 'Suivant', onclick: () => pas(1) }, icone('droite'))),
       h('div', { class: 'segments' }, [['semaine', 'Semaine'], ['mois', 'Mois']].map(([k, t]) => h('button', { class: V.mode === k ? 'actif' : '', onclick: () => { V.mode = k; rafraichir(); } }, t)))),

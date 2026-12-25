@@ -1,5 +1,5 @@
 // Fichier d'agenda (.ics) : Google Agenda, Apple Calendrier, Outlook. Heures « locales » : 11:30 reste 11:30 là où se trouve l'athlète.
-import { cibleTexte, foisTexte, mesureTexte, pauseTexte, total } from './course.js';
+import { cibleTexte, foisTexte, mesureTexte, nomComplet, pauseTexte, total } from './course.js';
 import { dureeMuscu, nomExo } from './muscu.js';
 import { plusJours } from './outils.js';
 
@@ -18,7 +18,7 @@ export function fichierIcs(seances, allures, nom = 'Entraînement', maintenant =
     L.push('BEGIN:VEVENT', `UID:${s.id}@appli-sport`, `DTSTAMP:${timbre}`);
     if (s.heure) L.push(`DTSTART:${compact(s.date)}T${s.heure.replace(':', '')}00`, `DURATION:PT${Math.max(5, Math.round(dureeSeance(s, allures) / 60))}M`);
     else L.push(`DTSTART;VALUE=DATE:${compact(s.date)}`, `DTEND;VALUE=DATE:${compact(plusJours(s.date, 1))}`);
-    L.push(`SUMMARY:${echap((s.sport === 'course' ? '🏃 ' : '💪 ') + s.titre)}`, `DESCRIPTION:${echap(detailTexte(s, allures))}`, 'END:VEVENT');
+    L.push(`SUMMARY:${echap((s.sport === 'course' ? '🏃 ' : '💪 ') + nomComplet(s, allures))}`, `DESCRIPTION:${echap(detailTexte(s, allures))}`, 'END:VEVENT');
   }
   return [...L, 'END:VCALENDAR'].map(plier).join('\r\n') + '\r\n';
 }

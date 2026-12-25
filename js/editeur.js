@@ -1,5 +1,5 @@
 // Création et modification d'une séance (espace coach). Le brouillon reste en mémoire si l'on change d'écran avant d'enregistrer.
-import { ZONES, allureTexte, cibleTexte, degeler, distanceTexte, lireAllure, mesureTexte, metres, temps, total } from './course.js';
+import { ZONES, allureTexte, cibleTexte, degeler, distanceTexte, lireAllure, mesureTexte, metres, nomSeance, temps, total } from './course.js';
 import { bibliothequeCourse, placer } from './biblio-course.js';
 import { seanceCourse } from './seances-course.js';
 import { FAMILLES, MODELES_MUSCU, basculer, dureeMuscu, equivalent, exercice, familleDe, nomExo, prescrire } from './muscu.js';
@@ -19,7 +19,7 @@ export function nouveau(sport, date, idAthlete) {
 // Ajouter une séance un jour donné : la course se choisit dans la bibliothèque, ou s'écrit soi-même.
 export function fenetreAjout(a, date, ouvrir, rafraichir) {
   const creer = (sport) => { f.fermer(); nouveau(sport, date, a.id); ouvrir(brouillon.s.id); };
-  const f = fenetre(`Ajouter le ${jourTexte(date)}`, h('div', { class: 'grands' }, h('button', { onclick: () => { f.fermer(); choisirCourse(a.allures, (q) => { placer(a, q, date, ''); message(`${q.titre} : ${jourTexte(date)}.`); rafraichir(); }); } }, icone('course'), 'Course', h('small', {}, 'Choisir dans la bibliothèque')), h('button', { onclick: () => creer('course') }, icone('course'), 'Course sur mesure', h('small', {}, 'Écrire la séance étape par étape')), h('button', { onclick: () => creer('muscu') }, icone('muscu'), 'Muscu, calisthénie ou kiné')));
+  const f = fenetre(`Ajouter le ${jourTexte(date)}`, h('div', { class: 'grands' }, h('button', { onclick: () => { f.fermer(); choisirCourse(a.allures, (q) => { placer(a, q, date, ''); message(`${nomSeance({ sport: 'course', ...q }, a.allures)} : ${jourTexte(date)}.`); rafraichir(); }); } }, icone('course'), 'Course', h('small', {}, 'Choisir dans la bibliothèque')), h('button', { onclick: () => creer('course') }, icone('course'), 'Course sur mesure', h('small', {}, 'Écrire la séance étape par étape')), h('button', { onclick: () => creer('muscu') }, icone('muscu'), 'Muscu, calisthénie ou kiné')));
 }
 export function choisirCourse(allures, suite) { const f = fenetre('Choisir une course', bibliothequeCourse({ allures, choisir: (q) => { f.fermer(); suite(q); } }), { large: true }); }
 // Brouillon repris tel quel, sauf si la séance a changé ailleurs entre-temps (remplacée, reçue de nouveau, supprimée).
@@ -27,7 +27,7 @@ const contenu = (s) => JSON.stringify([s.date, s.heure, s.titre, s.note, s.prior
 const perime = (s) => (s ? brouillon.origine !== contenu(s) : !brouillon.neuf);
 export function editer(i) { const s = seance(i); if (brouillon?.s.id !== i || perime(s)) brouillon = s && { neuf: false, change: false, origine: contenu(s), s: structuredClone(s) }; return brouillon; }
 // Rappel d'une séance non enregistrée ; « qui » le limite à un athlète.
-export const bandeauBrouillon = (ouvrir, rafraichir, qui = brouillon?.s.athlete) => brouillon?.change && brouillon.s.athlete === qui && !perime(seance(brouillon.s.id)) && h('div', { class: 'bandeau' }, `Séance non enregistrée : « ${brouillon.s.titre || 'sans titre'} ». `, h('button', { onclick: () => ouvrir(brouillon.s.id) }, 'Reprendre'), h('button', { onclick: () => { abandonner(); rafraichir(); } }, 'Abandonner'));
+export const bandeauBrouillon = (ouvrir, rafraichir, qui = brouillon?.s.athlete) => brouillon?.change && brouillon.s.athlete === qui && !perime(seance(brouillon.s.id)) && h('div', { class: 'bandeau' }, `Séance non enregistrée : « ${brouillon.s.titre ? nomSeance(brouillon.s, athlete(brouillon.s.athlete)?.allures) : 'sans titre'} ». `, h('button', { onclick: () => ouvrir(brouillon.s.id) }, 'Reprendre'), h('button', { onclick: () => { abandonner(); rafraichir(); } }, 'Abandonner'));
 
 const champ = (nom, e, classe = '') => h('label', { class: 'champ ' + classe }, h('span', {}, nom), e);
 const nombre = (v, min, max, f, nom) => h('input', { type: 'number', inputmode: 'numeric', min, max, value: v, 'aria-label': nom, onchange: (e) => { const x = Math.min(max, Math.max(min, Math.round(+e.target.value || min))); e.target.value = x; f(x); } });
@@ -41,7 +41,7 @@ const outils = (l, i, refaire, quoi) => h('div', { class: 'outils' },
 export function ecranEditeur(retour) {
   const B = brouillon, s = B.s, a = athlete(s.athlete), racine = h('div', { class: 'editeur' });
   const resume = h('p', { class: 'resume' }), majResume = () => { B.change = true; resume.textContent = resumeTexte(); };
-  const resumeTexte = () => { if (s.sport === 'course') { const t = total(s, a.allures); return `Environ ${dureeTexte(t.s)} · ${distanceTexte(t.m)}`; } const n = s.blocs.reduce((x, b) => x + b.exos.reduce((y, e) => y + e.series, 0), 0); return `Environ ${dureeTexte(dureeMuscu(s))} · ${n} séries`; };
+  const resumeTexte = () => { if (s.sport === 'course') { const t = total(s, a.allures); return [...new Set([nomSeance(s, a.allures), dureeTexte(t.s), distanceTexte(t.m)])].join(' · '); } const n = s.blocs.reduce((x, b) => x + b.exos.reduce((y, e) => y + e.series, 0), 0); return `Environ ${dureeTexte(dureeMuscu(s))} · ${n} séries`; };
   const enregistrer = essayer(() => {
     if (s.sport === 'muscu') { s.blocs = s.blocs.filter((b) => b.exos.length); if (!s.blocs.length) { s.blocs = [{ nom: 'Bloc 1', exos: [] }]; dessiner(); throw new Error('Ajoute au moins un exercice.'); } }
     if (s.sport === 'course' && s.date >= aujourdhui() && !seance(s.id)?.retour?.fait) s.blocs = degeler(s.blocs);   // séance manquée puis reportée : elle suit la VMA du moment
@@ -73,7 +73,7 @@ export function ecranEditeur(retour) {
       : [b.exos.map((x, k) => exoMuscu(b, x, k)), h('button', { onclick: () => choisirExo((n) => { b.exos.push(prescrire(n)); dessiner(); }) }, '+ Exercice')]);
 
   async function partirDe(q, avecNote) {
-    if ((B.change || !B.neuf) && !(await confirmer('Remplacer le contenu ?', `« ${q.titre} » remplace les blocs actuels de cette séance.`, 'Remplacer'))) { dessiner(); return; }
+    if ((B.change || !B.neuf) && !(await confirmer('Remplacer le contenu ?', `« ${nomSeance({ sport: s.sport, ...q }, a.allures)} » remplace les blocs actuels de cette séance.`, 'Remplacer'))) { dessiner(); return; }
     s.blocs = q.blocs; s.titre = q.titre; s.prioritaire = !!q.prioritaire; if (avecNote) s.note = q.note; dessiner();
   }
   let premier = true;
@@ -81,7 +81,7 @@ export function ecranEditeur(retour) {
     if (!premier) B.change = true; premier = false; resume.textContent = resumeTexte();
     racine.replaceChildren(...[
       h('div', { class: 'ligne' }, h('button', { onclick: () => retour(s.date) }, '‹ Retour'), h('h2', {}, `${s.sport === 'course' ? 'Course' : 'Muscu / calisthénie'} · ${a.nom}`)),
-      h('section', { class: 'carte champs' }, champ('Titre', texte(s.titre, (v) => { s.titre = v; B.change = true; }, { maxlength: 120 }), 'grand'),
+      h('section', { class: 'carte champs' }, champ(s.sport === 'course' ? 'Type de séance' : 'Titre', texte(s.titre, (v) => { s.titre = v; B.change = true; }, { maxlength: 120 }), 'grand'),
         champ('Date', h('input', { type: 'date', value: s.date, required: true, onchange: (e) => { if (e.target.value) { s.date = e.target.value; B.change = true; } } })), champ('Heure (facultatif)', h('input', { type: 'time', value: s.heure, onchange: (e) => { s.heure = e.target.value; B.change = true; } })),
         s.sport === 'course' ? h('button', { onclick: () => choisirCourse(a.allures, (q) => partirDe(q, true)) }, 'Choisir dans la bibliothèque') : champ('Partir d’un modèle', choix([['', 'Choisir…'], ...MODELES_MUSCU.map((m) => [m.cle, m.titre]), ...SEANCES_KINE.map((m) => [m.cle, `Kiné · ${m.titre}`])], '', (k) => { const m = MODELES_MUSCU.find((x) => x.cle === k), q = SEANCES_KINE.find((x) => x.cle === k); if (m) partirDe({ ...m, blocs: m.blocs() }); else if (q) partirDe(contenuKine(q), true); }, 'Modèle')),
         h('label', { class: 'case' }, h('input', { type: 'checkbox', checked: s.prioritaire, onchange: (e) => { s.prioritaire = e.target.checked; B.change = true; } }), 'Séance prioritaire'),
@@ -89,7 +89,7 @@ export function ecranEditeur(retour) {
       s.sport === 'muscu' && familleDe(s) !== 'kine' && h('div', { class: 'ligne' }, 'Toute la séance en version : ', Object.entries(FAMILLES).map(([k, n]) => h('button', { onclick: () => { s.blocs.forEach((b) => { b.exos = b.exos.map((x) => basculer(x, k)); }); dessiner(); } }, n))),
       ...s.blocs.map(bloc), h('button', { onclick: () => { s.blocs.push(s.sport === 'course' ? { nom: 'Bloc', fois: 1, etapes: [temps(300, { genre: 'zone', zone: 'E' })] } : { nom: `Bloc ${s.blocs.length + 1}`, exos: [] }); dessiner(); } }, '+ Bloc'),
       s.sport === 'course' && h('button', { onclick: () => { const n = s.blocs.findIndex((b) => /^retour/i.test(b.nom)); s.blocs.splice(n < 0 ? s.blocs.length : n, 0, { ...seanceCourse('30-30').blocs()[1], nom: 'Séries', fois: 10 }); dessiner(); } }, '+ Séries (2 × 10 × 30/30)'),
-      h('div', { class: 'barre' }, resume, !B.neuf && h('button', { class: 'danger', onclick: async () => { if (!(await confirmer('Supprimer la séance ?', `« ${s.titre} », ${jourTexte(s.date)}. ${s.intervals ? 'Elle restera chez Intervals : supprime-la aussi là-bas. ' : ''}C’est définitif.`, 'Supprimer', true))) return; etat.coach.seances = etat.coach.seances.filter((x) => x.id !== s.id); sauver(); brouillon = null; message('Séance supprimée.'); retour(s.date); } }, 'Supprimer'), h('button', { class: 'principal', onclick: enregistrer }, 'Enregistrer'))].filter(Boolean));
+      h('div', { class: 'barre' }, resume, !B.neuf && h('button', { class: 'danger', onclick: async () => { if (!(await confirmer('Supprimer la séance ?', `« ${nomSeance(s, a.allures)} », ${jourTexte(s.date)}. ${s.intervals ? 'Elle restera chez Intervals : supprime-la aussi là-bas. ' : ''}C’est définitif.`, 'Supprimer', true))) return; etat.coach.seances = etat.coach.seances.filter((x) => x.id !== s.id); sauver(); brouillon = null; message('Séance supprimée.'); retour(s.date); } }, 'Supprimer'), h('button', { class: 'principal', onclick: enregistrer }, 'Enregistrer'))].filter(Boolean));
   }
   dessiner(); return racine;
 }

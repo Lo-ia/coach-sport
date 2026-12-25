@@ -1,12 +1,12 @@
 // Envoi vers Intervals.icu, qui transmet aux montres reliées. Documentation officielle : https://intervals.icu/api/v1/docs
 // Connexion « basic » : utilisateur API_KEY, mot de passe = la clé du coach. Course seulement : la muscu reste dans l'appli.
-import { texteIntervals, total } from './course.js';
+import { nomComplet, texteIntervals, total } from './course.js';
 
 export const BASE = 'https://intervals.icu/api/v1';
 const MESSAGES = { 401: 'Clé refusée par Intervals : vérifie-la dans les réglages.', 403: 'Intervals refuse : cet athlète ne t’a pas donné le droit de modifier son calendrier.', 404: 'Introuvable chez Intervals (athlète ou séance).', 429: 'Trop de demandes à Intervals : réessaie dans une minute.' };
 export function evenement(s, allures) {
   const t = total(s, allures);
-  return { category: 'WORKOUT', type: 'Run', start_date_local: `${s.date}T${s.heure || '00:00'}:00`, name: `${s.titre}${s.prioritaire ? ' (prioritaire)' : ''}`, description: texteIntervals(s, allures), moving_time: t.s, target: 'PACE', external_id: `appli-${s.id}` };
+  return { category: 'WORKOUT', type: 'Run', start_date_local: `${s.date}T${s.heure || '00:00'}:00`, name: `${nomComplet(s, allures)}${s.prioritaire ? ' (prioritaire)' : ''}`, description: texteIntervals(s, allures), moving_time: t.s, target: 'PACE', external_id: `appli-${s.id}` };
 }
 // Ce qui partira, réduit à une empreinte : dit si la séance a changé depuis le dernier envoi.
 export const empreinte = (s, allures) => { const { start_date_local, name, description } = evenement(s, allures), t = [start_date_local, name, description].join('|'); let a = 5381; for (let i = 0; i < t.length; i++) a = ((a * 33) ^ t.charCodeAt(i)) >>> 0; return a.toString(36); };

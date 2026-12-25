@@ -1,5 +1,5 @@
 // Espace athlète : une journée à la fois. L'essentiel d'abord, le détail quand on touche.
-import { essentiel, geler } from './course.js';
+import { essentiel, geler, nomSeance, nommer } from './course.js';
 import { blocsVus, equivalent, exercice, familleDe, nomExo } from './muscu.js';
 import { EFFORTS, agenda, agendaVue, bibliotheque, cleCourse, confirmer, derouleCourse, essayer, fenetre, fenetrePartage, graphique, message, ouvrirExercice, telecharger, vignette } from './commun.js';
 import { dureeSeance, fichierIcs } from './agenda.js';
@@ -73,12 +73,12 @@ async function recevoirProgramme(p, combien, rafraichir, cle) {
 }
 
 // ---------- Accueil : la semaine en haut, la séance du jour dessous ----------
-const sousTitre = (s, allures) => { if (s.sport === 'course') { const e = essentiel(s, allures); return e.allure || e.gros; } const n = s.blocs.reduce((t, b) => t + b.exos.length, 0); return `${n} exercice${n > 1 ? 's' : ''}`; };
+const sousTitre = (s, allures) => { if (s.sport === 'course') { const e = essentiel(s, allures), { nom, genre } = nommer(s, allures); return [genre, e.allure || (nom.includes(e.gros) ? '' : e.gros)].filter(Boolean).join(' · '); } const n = s.blocs.reduce((t, b) => t + b.exos.length, 0); return `${n} exercice${n > 1 ? 's' : ''}`; };
 function carte(s, allures) {
   const faite = s.retour?.fait, visuel = s.sport === 'course' ? graphique(s, allures) : h('div', { class: 'apercu' }, s.blocs.flatMap((b) => b.exos).filter((x) => exercice(x.exo)).slice(0, 4).map((x) => vignette(x.exo)));
   return h('button', { class: `vedette ${s.sport}${faite ? ' faite' : ''}`, onclick: () => aller('/moi/seance/' + s.id) },
     h('span', { class: 'genre' }, icone(faite ? 'fait' : s.sport), faite ? 'Faite' : s.sport === 'course' ? 'Course' : { salle: 'Salle', kine: 'Kiné' }[familleDe(s)] || 'Calisthénie'),
-    h('b', {}, s.titre), h('span', { class: 'infos' }, sousTitre(s, allures), ' · ', dureeTexte(dureeSeance(s, allures))), visuel);
+    h('b', {}, nomSeance(s, allures)), h('span', { class: 'infos' }, [sousTitre(s, allures), dureeTexte(dureeSeance(s, allures))].filter((x) => x && !nomSeance(s, allures).includes(x)).join(' · ')), visuel);
 }
 const conseil = () => matchMedia('(max-width: 799px)').matches && !matchMedia('(display-mode: standalone)').matches && h('p', { class: 'aide' }, 'Astuce : « Ajouter à l’écran d’accueil » dans le menu du navigateur, puis ouvre l’appli par son icône. Sur iPhone, colle ensuite ton lien dans l’appli.');
 const sansSeance = (rafraichir) => h('section', { class: 'accueil' }, h('h1', {}, 'Bienvenue'), h('p', {}, 'Tes séances arrivent par un lien envoyé par ton coach.'), h('button', { class: 'principal', onclick: () => coller(rafraichir) }, 'Coller un lien reçu'), conseil());
@@ -125,12 +125,12 @@ const nouveauRetour = () => ({ fait: false, le: '', effort: null, douleur: null,
 
 export function ecranSeance(i, rafraichir) {
   const E = monEspace(), s = E.seances.find((x) => x.id === i); if (!s) return h('p', { class: 'vide' }, 'Séance introuvable.');
-  const entete = h('div', { class: 'titre-seance' }, h('button', { class: 'rond', 'aria-label': 'Retour', onclick: () => { jourVu = s.date; aller('/moi/jour'); } }, icone('gauche')), h('div', {}, h('p', { class: 'date' }, `${jourTexte(s.date)} · ${dureeTexte(dureeSeance(s, E.allures))}`), h('h1', {}, s.titre)));
+  const entete = h('div', { class: 'titre-seance' }, h('button', { class: 'rond', 'aria-label': 'Retour', onclick: () => { jourVu = s.date; aller('/moi/jour'); } }, icone('gauche')), h('div', {}, h('p', { class: 'date' }, [jourTexte(s.date), nommer(s, E.allures).genre, dureeTexte(dureeSeance(s, E.allures))].filter((x) => x && !nomSeance(s, E.allures).includes(x)).join(' · ')), h('h1', {}, nomSeance(s, E.allures))));
   const consigne = s.note && h('details', { class: 'consigne' }, h('summary', {}, 'Consignes'), h('p', {}, s.note)), fait = s.retour?.fait, bilan = fait && h('button', { class: 'bilan', onclick: () => ressenti(s, rafraichir) }, icone('fait'), `Faite · effort ${s.retour.effort ?? '?'}/10${s.retour.douleur ? ` · douleur ${s.retour.douleur}/10` : ''}`);
   if (s.sport === 'course') {
     const resultat = E.direct && resultatAttendu(s), a = E.direct && athlete(E.athlete.id);
     return h('div', { class: 'lecture' }, entete, bilan, resultat && h('button', { class: 'mavma', onclick: () => fenetreVma(a, { attendu: resultat, fini: rafraichir }) }, h('span', {}, h('b', {}, 'Rentrer mon résultat'), h('small', {}, 'Ta VMA et tes prochaines allures se recalculent.')), icone('chrono')),
-      cleCourse(s, E.allures), consigne, derouleCourse(s, E.allures),
+      cleCourse(s, E.allures, nomSeance(s, E.allures)), consigne, derouleCourse(s, E.allures),
       E.direct && !fait && h('div', { class: 'deux' }, h('button', { onclick: () => aller('/moi/modifier/' + s.id) }, 'Modifier'), h('button', { onclick: () => choisirCourse(E.allures, (q) => { placer(a, q, s.date, s.heure, s); message(`Remplacée par « ${q.titre} ».`); rafraichir(); }) }, 'Changer de séance')),
       !fait && h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => ressenti(s, rafraichir) }, 'J’ai fait cette séance')));
   }

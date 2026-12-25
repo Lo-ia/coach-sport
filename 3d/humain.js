@@ -84,7 +84,8 @@ export class Humain {
           // Le muscle qui travaille se contracte un peu ; la cage thoracique se soulève à l'inspiration.
           float bombe = smoothstep(0.0, 0.03, champ.x) * 0.006 + smoothstep(0.0, 0.03, champ.y) * 0.003;
           float cage = smoothstep(1.12, 1.24, position.y) * (1.0 - smoothstep(1.32, 1.42, position.y)) * (1.0 - smoothstep(0.13, 0.19, abs(position.x)));
-          transformed += objectNormal * (bombe * uEffort + cage * 0.0045 * uSouffle);`);
+          float tissuE = smoothstep(0.0, 0.004, champ.w) * 0.0025;   // épaisseur du tissu
+          transformed += objectNormal * (tissuE + bombe * uEffort + cage * 0.0045 * uSouffle);`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
           varying vec4 vChamp; varying float vHaut; uniform float uEffort;
           float bord(float d) { float w = max(fwidth(d), 0.0012); return smoothstep(-w, w, d); }
@@ -97,11 +98,14 @@ export class Humain {
           float l = max(lisere(vChamp.x), max(lisere(vChamp.y), lisere(vChamp.z)));
           c *= 1.0 - 0.45 * l;
           float short_ = bord(vChamp.w);
-          c = mix(c, vec3(0.035, 0.04, 0.052), short_);
+          // Boxer toujours entier : le muscle qui travaille dessous se voit à travers le tissu, en plus sombre ; ceinture et ourlets plus clairs.
+          vec3 tissu = mix(vec3(0.035, 0.04, 0.052), c, 0.30 * max(bord(vChamp.x), bord(vChamp.y)));
+          tissu = mix(tissu, vec3(0.11, 0.12, 0.145), max(smoothstep(1.010, 1.013, vHaut), 1.0 - smoothstep(0.803, 0.806, vHaut)));
+          c = mix(c, tissu, short_);
           diffuseColor.rgb = c;`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += vec3(0.85, 0.05, 0.02) * bord(vChamp.x) * (1.0 - short_) * (0.02 + 0.16 * uEffort)
-            + vec3(0.8, 0.25, 0.02) * bord(vChamp.y) * (1.0 - short_) * (0.01 + 0.06 * uEffort);`);
+          totalEmissiveRadiance += vec3(0.85, 0.05, 0.02) * bord(vChamp.x) * (1.0 - 0.8 * short_) * (0.02 + 0.16 * uEffort)
+            + vec3(0.8, 0.25, 0.02) * bord(vChamp.y) * (1.0 - 0.8 * short_) * (0.01 + 0.06 * uEffort);`);
     };
     return m;
   }
@@ -110,18 +114,13 @@ export class Humain {
     const poser = (l, n) => (l || []).forEach((id) => { const k = ALIAS[id] || id; if (!(k in niv)) niv[k] = n; });
     poser(spec?.primaires, 0); poser(spec?.secondaires, 1); poser(spec?.stabilisateurs, 2);
     const actifs = Object.entries(niv).map(([k, n]) => [modele.zones[k], n]).filter(([z]) => z);
-    const jambes = niv.quadriceps === 0 || niv.grand_fessier === 0;
     for (const o of this.peaux) {
       const { position: p, _point: num, champ: ch } = o.geometry.attributes, v = [0, 0, 0];
       for (let i = 0; i < p.count; i++) {
         const k = Math.round(num.getX(i)); v.fill(-0.032);
         for (const [z, n] of actifs) v[n] = Math.max(v[n], z[k] * 0.00025);
-        // Short moulant ; réduit à un slip quand les cuisses travaillent, pour laisser voir fessiers et quadriceps.
-        const x = Math.abs(p.getX(i)), y = p.getY(i), z = p.getZ(i);
-        if (z > 0.03 && x < 0.14) v[2] = Math.min(v[2], y - 1.03);
-        const short_ = jambes
-          ? Math.min(1.035 - y, y - 0.87 - 0.75 * Math.max(0, x - 0.04), Math.max(z, Math.min(0.07 - x, 0.93 - y)), 0.14 - x, -Math.max(v[0], v[1]) - 0.012)
-          : Math.min(1.04 - y, y - 0.80, 0.30 - x, -Math.max(v[0], v[1]));
+        const x = Math.abs(p.getX(i)), y = p.getY(i);
+        const short_ = Math.min(1.04 - y, y - 0.795, 0.30 - x);   // boxer : de la taille au haut des cuisses, sans les mains
         ch.setXYZW(i, v[0], v[1], v[2], short_);
       }
       ch.needsUpdate = true;

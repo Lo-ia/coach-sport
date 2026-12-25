@@ -1,7 +1,7 @@
 // Séances de course : zones d'allure, durée estimée, et texte au format Intervals.icu.
 // Une étape = { mesure: 'temps' (s) | 'distance' (m), valeur, cible, lap }. Une cible = { genre: 'zone', zone } | { genre: 'allure', min, max } | { genre: 'fc', zone } | { genre: 'effort', niveau } | { genre: 'libre' }.
 // Une cible en zone peut porter { min, max } : séance passée, figée aux allures du moment.
-import { deux } from './outils.js';
+import { deux, dureeTexte } from './outils.js';
 
 // Du plus lent au plus rapide.
 export const ZONES = {
@@ -116,6 +116,27 @@ export function essentiel(s, allures) {
   const court = !suite && b.fois > 1 && b.etapes.length === 2 && autre && b.etapes.every((x) => x.mesure === 'temps' && x.valeur < 60) && `${e.valeur}/${autre.valeur}`;   // « 30/30 »
   return { gros: `${n > 1 ? n + ' × ' : ''}${b.fois > 1 ? b.fois + ' × ' : ''}${court || mesure}`, allure, recup: autre && (b.fois > 1 || suite) ? mesureTexte(autre) : '', tour: (!suite && b.fois > 1 && repereTexte(e, allures)) || undefined, entre: pauseTexte(s.blocs.find((x) => x.series > 1 && cle(x) === cle(b)) || {}) || undefined };
 }
+// Le nom affiché dit ce qu'il y a à faire : { nom: '8 × 400 m', genre: 'Rythme' }. Calculé à l'affichage : le titre enregistré ne change pas (il sert à reconnaître tests et courses).
+const MESURE = String.raw`\d+(?:[-/ ]+\d+)*\s*(?:km|min|m|s)`, FINALE = new RegExp(String.raw`[\s:·,/]*(?<![\d-])${MESURE}$`, 'i');
+const genreDe = (titre) => { if (/^allure\b/i.test(titre)) return titre; let t = titre.trim(), a; do { a = t; t = t.replace(FINALE, '').trim(); } while (t !== a); t = t.replace(/\s+\d+(-\d+)+$/, ''); return /^\d+ km$/.test(titre.split(':')[0].trim()) ? `Allure ${titre.split(':')[0].trim()}` : t; };
+export function nommer(s, allures) {
+  const titre = s.titre || 'Séance'; if (s.sport !== 'course' || /^(test\b|course\b.)/i.test(titre) || /\d\s*[x×]\s*\d/i.test(titre)) return { nom: titre, genre: '' };
+  const vifs = s.blocs.filter((b) => b.etapes.some((e) => vise(e) && e.cible.zone !== 'E')), longue = /^(?:sortie )?longue\b[\s,:]*/i, e = essentiel(s, allures);
+  if (longue.test(titre) || /^footing\b/i.test(titre) || !vifs.length) {   // facile ou longue : la durée (ou la distance) totale
+    if (/\d\s*(km|min|h|m)\b/i.test(titre)) return { nom: titre, genre: '' };
+    const l = s.blocs.flatMap((b) => b.etapes), t = total(s, allures), combien = l.every((x) => x.mesure === 'distance') ? distanceTexte(t.m).replace(',0 km', ' km') : dureeTexte(t.s), facile = l.every((x) => x.cible?.zone === 'E');
+    if (longue.test(titre)) { const reste = titre.replace(longue, ''); return { nom: `Sortie longue ${combien}`, genre: reste && reste[0].toUpperCase() + reste.slice(1) }; }
+    return /^footing\b/i.test(titre) || !facile ? { nom: `${titre} ${combien}`, genre: '' } : { nom: `Footing ${combien}`, genre: titre };
+  }
+  // Un ou deux morceaux distincts (« 6 × 45 s en côte + 2 × 5 min ») ; au-delà, l'essentiel. Un petit bloc d'éveil n'entre pas dans le nom.
+  const groupes = new Map(); for (const b of vifs) { const k = JSON.stringify([b.fois, b.etapes]); groupes.set(k, [...(groupes.get(k) || []), b]); }
+  const duree = (g) => total({ blocs: g }, allures).s, tous = [...groupes.values()], max = Math.max(...tous.map(duree)), gros = tous.filter((g) => duree(g) >= max / 4);
+  const dit = (g) => essentiel({ blocs: g }, allures).gros + (/^côtes?\b/i.test(g[0].nom) ? ' en côte' : ''), nom = gros.length <= 2 ? gros.map(dit).join(' + ') : e.gros;
+  if (/×|\d-\d/.test(nom)) return { nom, genre: genreDe(titre).replace(/^course$/i, '') };
+  return { nom: titre.includes(nom) ? titre : `${genreDe(titre) || 'Course'} ${nom}`, genre: '' };
+}
+export const nomSeance = (s, allures) => nommer(s, allures).nom;
+export const nomComplet = (s, allures) => { const { nom, genre } = nommer(s, allures); return genre ? `${nom} · ${genre}` : nom; };   // hors de l'appli : montre, agenda du téléphone, IA
 // Profil de la séance, étape par étape : { s: durée, force: 0 à 1, par rapport à la VMA de l'athlète }, pour le petit graphique.
 export function profil(s, allures) {
   const vma = allures?.V || (allures?.A5 ? allures.A5 * 0.92 : 195);

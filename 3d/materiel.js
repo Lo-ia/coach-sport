@@ -172,9 +172,9 @@ export class Materiel {
     for (const b of this.boucles || []) {   // tour des deux jambes : deux demi-cercles reliés, dans le plan perpendiculaire aux segments
       const pied = b.autour === 'pieds', suit = (c) => { const g = J['genou_' + c], ch = J['cheville_' + c], os = c === 'g' ? 'l' : 'r', q = pied ? D['foot_' + os] : D[(b.autour === 'genoux' ? 'thigh_' : 'calf_') + os];
         const axe = pied ? v3(0, 0, 1).applyQuaternion(q) : b.autour === 'genoux' ? J['hanche_' + c].clone().sub(g).normalize() : g.clone().sub(ch).normalize();
-        return { axe, p: pied ? J['pointe_' + c].clone().add(v3(0, 0.022, -0.035).applyQuaternion(q)) : (b.autour === 'genoux' ? g : ch).clone().addScaledVector(axe, b.autour === 'genoux' ? 0.10 : 0.075) }; };
+        return { axe, p: pied ? J['pointe_' + c].clone().add(v3(0, 0.026, -0.060).applyQuaternion(q)) : (b.autour === 'genoux' ? g : ch).clone().addScaledVector(axe, b.autour === 'genoux' ? 0.10 : 0.075) }; };
       const G = suit('g'), R = suit('d'), axe = G.axe.clone().add(R.axe).normalize(), u = G.p.clone().sub(R.p); u.addScaledVector(axe, -u.dot(axe)).normalize(); const w = u.clone().cross(axe).normalize();
-      const [ru, rw] = pied ? [0.058, 0.040] : b.autour === 'genoux' ? [0.082, 0.088] : [0.056, 0.060], n = b.l.length, tour = (i) => { const k = i % n, dem = n / 2, g = k < dem, t = -Math.PI / 2 + (g ? k : k - dem) / (dem - 1) * Math.PI, sg = g ? 1 : -1; return (g ? G : R).p.clone().addScaledVector(u, sg * ru * Math.cos(t)).addScaledVector(w, sg * rw * Math.sin(t)); };
+      const [ru, rw] = pied ? [0.060, 0.044] : b.autour === 'genoux' ? [0.082, 0.088] : [0.056, 0.060], n = b.l.length, tour = (i) => { const k = i % n, dem = n / 2, g = k < dem, t = -Math.PI / 2 + (g ? k : k - dem) / (dem - 1) * Math.PI, sg = g ? 1 : -1; return (g ? G : R).p.clone().addScaledVector(u, sg * ru * Math.cos(t)).addScaledVector(w, sg * rw * Math.sin(t)); };
       b.l.forEach((o, i) => { const p = tour(i), q = tour(i + 1); tendre(o, p, q); o.scale.x = 0.010; o.scale.z = b.large; const y = q.sub(p).normalize(), z = axe.clone().addScaledVector(y, -axe.dot(y)).normalize(); o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)); });
     }
     for (const [c, k] of Object.entries(this.coussins || {})) {
