@@ -10,8 +10,9 @@ import { changerAllures, dernierTest, fenetreVma } from './vma.js';
 import { ecranGuide, quitterGuide } from './guide.js';
 import { icone } from './icones.js';
 import { fusionner, lien, lireLien, paquetRetour } from './partage.js';
-import { athlete, etat, monEspace, sauver, seance } from './stockage.js';
-import { JOURS, aujourdhui, dureeTexte, h, id, jourTexte, lireDate, lundiDe, plusJours } from './outils.js';
+import { actualiser, chercher, lireCle, reperes } from './suivi.js';
+import { athlete, etat, monEspace, planSuivi, sauver, seance } from './stockage.js';
+import { JOURS, aujourdhui, dureeTexte, h, id, iso, jourTexte, lireDate, lundiDe, plusJours } from './outils.js';
 
 const aller = (r) => { location.hash = r; };
 const tri = (l) => [...l].sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
@@ -20,7 +21,19 @@ let jourVu = '';
 
 // ---------- Liens reçus ----------
 function coller(rafraichir) { const z = h('textarea', { rows: 4, placeholder: 'https://…', 'aria-label': 'Lien reçu' }), f = fenetre('Coller un lien reçu', [z, h('div', { class: 'actions' }, h('button', { class: 'principal', onclick: essayer(async () => { await recevoir(z.value, rafraichir); f.fermer(); }) }, 'Ajouter'))]); }
+// Lien personnel d'un plan suivi : le plan est lu en ligne maintenant, puis à chaque ouverture.
+export async function suivre(cle, rafraichir) {
+  const lu = planSuivi.lire(); if (lu?.cle === cle && athlete(lu.athlete)?.plan) return message(await actualiser(true));
+  const p = await chercher(cle); if (!(await recevoirProgramme(p, `${p.seances.length} séances`, rafraichir, cle)) && lu?.cle === cle) planSuivi.ecrire(null);
+}
+const quand = (d) => { const x = new Date(d); return `${jourTexte(iso(x))} à ${x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`; };
+function fenetrePlan() {
+  const lu = planSuivi.lire(), a = athlete(lu.athlete), f = fenetre('Mise à jour du plan', [h('p', {}, 'Ton plan se met à jour tout seul quand tu ouvres l’appli avec internet. Tes séances faites et tes propres changements ne bougent pas.'),
+    a?.plan && h('p', { class: 'aide' }, `Plan du ${quand(a.plan.maj)}.${lu.vu ? ` Vérifié ${quand(lu.vu)}.` : ''}`),
+    h('div', { class: 'actions' }, h('button', { onclick: () => { planSuivi.ecrire(null); if (a) { delete a.plan; sauver(); } f.fermer(); message('Mises à jour arrêtées. Tes séances restent là.'); } }, 'Arrêter'), h('button', { class: 'principal', onclick: essayer(async () => { f.fermer(); message(await actualiser(true)); }) }, 'Vérifier maintenant'))]);
+}
 export async function recevoir(texte, rafraichir) {
+  const cle = lireCle(texte); if (cle) return suivre(cle, rafraichir);
   const p = await lireLien(texte), n = p.seances?.length, combien = `${n} séance${n > 1 ? 's' : ''}`;
   if (p.type === 'retour') {
     const l = p.retours.map((r) => [etat.coach.seances.find((s) => s.id === r.id && s.athlete === p.athlete.id), r]).filter(([s]) => s); if (!l.length) throw new Error('Ce retour ne correspond à aucune séance de cet appareil. Ouvre-le sur l’appareil du coach.');
@@ -35,14 +48,15 @@ export async function recevoir(texte, rafraichir) {
   message(`${combien} ajoutée${n > 1 ? 's' : ''} à ton agenda.`); aller('/moi/jour'); rafraichir();
 }
 // Programme de quelqu'un qui se coache lui-même : visible et modifiable dans l'espace coach, à suivre dans l'espace athlète.
-async function recevoirProgramme(p, combien, rafraichir) {
+async function recevoirProgramme(p, combien, rafraichir, cle) {
   const C = etat.coach, autre = C.athletes.find((a) => a.moi), a = C.athletes.find((x) => x.id === p.athlete.id) || autre;
-  if (!(await confirmer('Ajouter ce programme ?', `${combien}, du ${jourTexte(p.du)} au ${jourTexte(p.au)}. ${a ? 'Tes séances prévues sur cette période sont remplacées ; celles déjà notées sont gardées.' : 'Tu pourras tout modifier dans l’espace coach.'}${etat.moi.seances.length ? ' Les séances reçues d’un autre coach ne s’afficheront plus.' : ''}`, 'Ajouter'))) return;
+  if (!(await confirmer(cle ? 'Suivre ce plan ?' : 'Ajouter ce programme ?', `${combien}, du ${jourTexte(p.du)} au ${jourTexte(p.au)}. ${cle ? 'Ensuite, il se mettra à jour tout seul. ' : ''}${a ? 'Tes séances prévues sur cette période sont remplacées ; celles déjà notées sont gardées.' : 'Tu pourras tout modifier dans l’espace coach.'}${etat.moi.seances.length ? ' Les séances reçues d’un autre coach ne s’afficheront plus.' : ''}`, cle ? 'Suivre' : 'Ajouter'))) return false;
   const cible = a || { id: p.athlete.id || id(), notes: '', intervals: '' }; const recente = a && (dernierTest(a)?.le || '') > (p.tests.at(-1)?.le || '');   // un test noté ici après la création du lien : il garde la main
   Object.assign(cible, { nom: p.athlete.prenom || cible.nom || 'Moi', objectif: p.objectif, moi: true }); if (!recente) { cible.tests = p.tests; if (a) changerAllures(a, p.allures); else cible.allures = p.allures; }
   if (!a) C.athletes.push(cible); C.athletes.forEach((x) => { if (x !== cible) x.moi = false; });
   C.seances = [...C.seances.filter((s) => s.athlete !== cible.id), ...fusionner(C.seances.filter((s) => s.athlete === cible.id), p).map((s) => ({ ...s, athlete: cible.id }))];
-  C.choisi = cible.id; etat.espace = 'athlete'; jourVu = ''; sauver(); message(`Programme ajouté.${recente ? ' Ta VMA, plus récente, est gardée.' : ''}`); aller('/moi/jour'); rafraichir();
+  if (cle) { cible.plan = reperes(p); planSuivi.ecrire({ cle, athlete: cible.id, vu: new Date().toISOString() }); } else if (cible.plan) cible.plan = { ...reperes(p), maj: cible.plan.maj };
+  C.choisi = cible.id; etat.espace = 'athlete'; jourVu = ''; sauver(); message(`${cle ? 'C’est fait : ton plan se mettra à jour tout seul.' : 'Programme ajouté.'}${recente ? ' Ta VMA, plus récente, est gardée.' : ''}`); aller('/moi/jour'); rafraichir(); return true;
 }
 
 // ---------- Accueil : la semaine en haut, la séance du jour dessous ----------
@@ -78,6 +92,7 @@ export function ecranJour(rafraichir) {
 export function menu(rafraichir) {
   const E = monEspace(), l = [
     !E.direct && ['envoyer', 'Envoyer mon retour au coach', () => envoyerRetour(E), !E.seances.some((s) => s.retour)], ['coller', 'Coller un lien reçu', () => coller(rafraichir)],
+    E.direct && planSuivi.lire()?.athlete === E.athlete.id && ['chrono', 'Mise à jour du plan', fenetrePlan],
     ['agenda', 'Copier dans mon agenda (.ics)', () => { const a = E.seances.filter((s) => s.date >= aujourdhui()); if (!a.length) return message('Aucune séance à venir.', true); telecharger('mes-seances.ics', fichierIcs(a, E.allures, 'Mes entraînements'), 'text/calendar'); }]];
   return l.filter(Boolean);
 }

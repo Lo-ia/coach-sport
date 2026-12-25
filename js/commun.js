@@ -14,7 +14,7 @@ export const EFFORTS = ['Repos', 'Très facile', 'Facile', 'Modéré', 'Un peu d
 let minuterie;
 export function message(texte, erreur = false) {
   let b = document.getElementById('message'); if (!b) { b = h('div', { id: 'message', role: 'status' }); }
-  (document.querySelector('dialog[open]:last-of-type') || document.body).append(b); b.textContent = texte; b.className = erreur ? 'erreur' : ''; b.hidden = false; clearTimeout(minuterie); minuterie = setTimeout(() => { b.hidden = true; }, erreur ? 7000 : 3500);
+  (document.querySelector('dialog[open]:last-of-type') || document.body).append(b); b.textContent = texte; b.className = erreur ? 'erreur' : ''; b.hidden = false; clearTimeout(minuterie); minuterie = setTimeout(() => { b.hidden = true; }, erreur ? 7000 : Math.max(3500, texte.length * 60));
 }
 // Lance une action et montre l'erreur, s'il y en a une, en clair.
 export const essayer = (f) => async (...a) => { try { return await f(...a); } catch (e) { console.warn(e); message(e?.message || String(e), true); } };
