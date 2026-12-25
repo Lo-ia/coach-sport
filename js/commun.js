@@ -52,20 +52,23 @@ export function ouvrirExercice(idExo, choisir) {
   let vue = null, ouverte = true; const corps = h('div'), f = fenetre(exercice(idExo).nom, corps, { large: true, fermee: () => { ouverte = false; vue?.fermer(); } });
   async function afficher(i) {
     const e = exercice(i), autre = equivalent(i), zone = h('div', { class: 'scene' }, h('div', { class: 'attente' }, 'Chargement…')), muscles = h('div'), reglages = h('div', { class: 'reglages3d' });
+    // Numéros sur le corps : cachés au départ, un par un en touchant la ligne, ou tous d'un coup avec le bouton.
+    const vus = new Set(), lignes = e.attention.map((a, n) => h('button', { 'aria-pressed': 'false', onclick: () => { if (!vus.delete(n)) vus.add(n); numeroter(); } }, a.texte)), tous = h('button', { class: 'pilule', 'aria-pressed': 'false', onclick: () => { const tout = vus.size < lignes.length; vus.clear(); if (tout) lignes.forEach((_, n) => vus.add(n)); numeroter(); } }, 'Numéros');
+    const numeroter = () => { vue?.points(vus); lignes.forEach((b, n) => b.setAttribute('aria-pressed', vus.has(n))); const tout = vus.size === lignes.length; tous.classList.toggle('actif', tout); tous.setAttribute('aria-pressed', tout); };
     f.element.querySelector('h2').textContent = e.nom; f.element.scrollTop = 0; vue?.fermer(); vue = null;
     const sources = [...new Set(e.attention.flatMap((a) => a.src || []))];
     corps.replaceChildren(h('div', { class: 'fiche' }, h('div', { class: 'cadre3d' }, zone, reglages), h('div', {},
       choisir && h('button', { class: 'principal geant', onclick: () => { f.fermer(); choisir(i); } }, 'Choisir cet exercice'),
-      h('ol', { class: 'points' }, e.attention.map((a) => h('li', {}, a.texte))),
+      h('ol', { class: 'points' }, lignes.map((b) => h('li', {}, b))),
       autre && h('button', { class: 'mouvement', onclick: () => afficher(autre.id) }, vignette(autre.id), h('span', {}, h('small', {}, autre.famille === 'salle' ? 'La version en salle' : 'La version sans machine'), h('b', {}, autre.nom)), icone('echange')),
       h('details', { class: 'consigne' }, h('summary', {}, 'Muscles'), muscles),
       h('details', { class: 'consigne' }, h('summary', {}, 'Sources'), sources.length ? sources.map((x) => h('p', {}, SOURCES[x] ? h('a', { href: SOURCES[x].url, target: '_blank', rel: 'noopener' }, SOURCES[x].ref) : x)) : null, e.attention.some((a) => !a.src) && h('p', {}, 'Une partie des consignes attend encore sa source.')))));
     try {
       const [{ montrer }, { NIVEAUX, nomMuscle }] = await module3d(); if (!ouverte || !zone.isConnected) return;
       muscles.append(...Object.entries(ROLES).filter(([k]) => e.muscles[k]?.length).map(([k, [nom, niveau]]) => { const c = h('i'); c.style.background = NIVEAUX[niveau].css; return h('p', { class: 'muscle' }, c, h('b', {}, nom), ' : ', e.muscles[k].map(nomMuscle).join(', ')); }));
-      vue = await montrer(zone, i); if (!vue) return; if (!ouverte) { vue.fermer(); return; } zone.querySelector('.attente')?.remove();
+      vue = await montrer(zone, i); if (!vue) return; if (!ouverte) { vue.fermer(); return; } zone.querySelector('.attente')?.remove(); numeroter();
       let pause = false, lent = false; const jeu = h('button', { class: 'rond', 'aria-label': 'Pause', onclick: () => { pause = !pause; vue.pause(pause); jeu.replaceChildren(icone(pause ? 'lecture' : 'pause')); jeu.setAttribute('aria-label', pause ? 'Lecture' : 'Pause'); } }, icone('pause'));
-      reglages.append(jeu, h('button', { class: 'rond', 'aria-label': 'Ralenti', onclick: (x) => { lent = !lent; vue.vitesse(lent ? 0.5 : 1); x.currentTarget.classList.toggle('actif', lent); } }, '½'), h('button', { class: 'rond', 'aria-label': 'Changer d’angle', onclick: () => vue.tourner() }, icone('angle')));
+      reglages.append(tous, jeu, h('button', { class: 'rond', 'aria-label': 'Ralenti', onclick: (x) => { lent = !lent; vue.vitesse(lent ? 0.5 : 1); x.currentTarget.classList.toggle('actif', lent); } }, '½'), h('button', { class: 'rond', 'aria-label': 'Changer d’angle', onclick: () => vue.tourner() }, icone('angle')));
     } catch (x) { console.warn(x); const z = zone.querySelector('.attente'); if (z) z.textContent = 'La 3D n’a pas pu se charger. Vérifie ta connexion, puis rouvre la fiche.'; }
   }
   afficher(idExo);

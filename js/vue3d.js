@@ -28,7 +28,7 @@ async function preparer() {
   return { renderer, scene, camera, controles, humain, materiel: null };
 }
 
-// Affiche l'exercice dans la zone. Rend { vue, vitesse, pause, points, temps, fermer }.
+// Affiche l'exercice dans la zone. Rend { vue, vitesse, pause, points, temps, fermer }. Les numéros sont cachés au départ : points([0, 2]) montre le 1 et le 3.
 let enCours = null;
 export async function montrer(zone, idExo) {
   enCours?.fermer();
@@ -44,7 +44,7 @@ export async function montrer(zone, idExo) {
   const boite = new THREE.Box3(), centre = new THREE.Vector3(), fin = ex.cles[ex.cles.length - 1].t;
   for (let i = 0; i <= 12; i++) { const { J } = calculerPose(poseAuTemps(ex, (i / 12) * fin).pose, ex.materiel, ex.ancres); for (const k in J) boite.expandByPoint(J[k]); }
   boite.getCenter(centre); const grandeur = boite.getSize(new THREE.Vector3()).length();
-  let t = 0, vitesse = 1, pause = false, points = true, vivant = true, avant = performance.now(), vueActuelle = 'trois_quarts';
+  let t = 0, vitesse = 1, pause = false, points = new Set(), vivant = true, avant = performance.now(), vueActuelle = 'trois_quarts';
   const cadrer = () => { camera.position.copy(centre).addScaledVector(new THREE.Vector3(...VUES[vueActuelle][1]).normalize(), Math.max(2.9, grandeur * 1.9) * Math.max(1, 0.95 / camera.aspect)); controles.target.copy(centre); controles.update(); };
   const taille = () => { const l = zone.clientWidth, h = zone.clientHeight; if (!l || !h) return; renderer.setSize(l, h); camera.aspect = l / h; camera.updateProjectionMatrix(); };
   taille(); cadrer(); const suivi = new ResizeObserver(taille); suivi.observe(zone);
@@ -54,12 +54,12 @@ export async function montrer(zone, idExo) {
     requestAnimationFrame(boucle);
     const dt = Math.min(0.05, Math.max(0, (maintenant - avant) / 1000)); avant = maintenant; if (!pause) t += dt * vitesse;
     const p = poseAuTemps(ex, t), R = calculerPose(p.pose, ex.materiel, ex.ancres); humain.maj(R, p.pose); s.materiel.maj(R); phase.textContent = p.phase;
-    pastilles.forEach((e, i) => { v.copy(R.J[ex.attention[i].point] || R.J.bassin).project(camera); e.style.display = (points === true || points === i) && v.z < 1 ? '' : 'none'; e.style.transform = `translate(${((v.x + 1) / 2) * zone.clientWidth}px, ${((1 - v.y) / 2) * zone.clientHeight}px) translate(-50%, -50%)`; });
+    pastilles.forEach((e, i) => { v.copy(R.J[ex.attention[i].point] || R.J.bassin).project(camera); e.style.display = points.has(i) && v.z < 1 ? '' : 'none'; e.style.transform = `translate(${((v.x + 1) / 2) * zone.clientWidth}px, ${((1 - v.y) / 2) * zone.clientHeight}px) translate(-50%, -50%)`; });
     controles.update(); renderer.render(scene, camera);
   }
   requestAnimationFrame(boucle);
   return enCours = {
-    vue(k) { vueActuelle = k; cadrer(); }, tourner() { const l = Object.keys(VUES); vueActuelle = l[(l.indexOf(vueActuelle) + 1) % l.length]; cadrer(); return VUES[vueActuelle][0]; }, vitesse(x) { vitesse = x; }, pause(x) { pause = x; }, points(x) { points = x; }, temps(x) { t = x * fin; }, cadre(k) { camera.position.sub(controles.target).multiplyScalar(k).add(controles.target); },
+    vue(k) { vueActuelle = k; cadrer(); }, tourner() { const l = Object.keys(VUES); vueActuelle = l[(l.indexOf(vueActuelle) + 1) % l.length]; cadrer(); return VUES[vueActuelle][0]; }, vitesse(x) { vitesse = x; }, pause(x) { pause = x; }, points(l) { points = new Set(l); }, temps(x) { t = x * fin; }, cadre(k) { camera.position.sub(controles.target).multiplyScalar(k).add(controles.target); },
     fermer() { if (!vivant) return; vivant = false; suivi.disconnect(); renderer.domElement.remove(); phase.remove(); pastilles.forEach((e) => e.remove()); if (enCours === this) enCours = null; },
   };
 }

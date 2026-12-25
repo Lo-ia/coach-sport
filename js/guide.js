@@ -31,17 +31,19 @@ export function ecranGuide(s, seances, { quitter, terminer }) {
     return { champ: c, vue: h('div', { class: 'pas' }, h('button', { 'aria-label': `${libelle} : moins`, onclick: () => bouger(-1) }, icone('moins')), h('label', {}, c, h('small', {}, unite)), h('button', { 'aria-label': `${libelle} : plus`, onclick: () => bouger(1) }, icone('plus'))) };
   };
 
+  // Numéro du conseil sur le corps : caché au départ, montré ou caché en touchant le conseil. Le choix reste pour toute la séance.
+  const numeroter = () => { const e = etapes[pos], n = exercice(e.x.exo)?.attention.length; G.vue?.points(G.numero && n && !e.x.note ? [e.n % n] : []); conseil.querySelector('button')?.setAttribute('aria-pressed', !!G.numero); };
   async function mouvement(e) {
-    if (exo3d === e.x.exo) { G.vue?.points((e.n) % (exercice(e.x.exo)?.attention.length || 1)); return; }
+    if (exo3d === e.x.exo) { numeroter(); return; }
     exo3d = e.x.exo; G.vue?.fermer(); G.vue = null; const attente = scene.querySelector('.attente') || scene.appendChild(h('div', { class: 'attente' }));
     if (!exercice(e.x.exo)) { attente.textContent = 'Pas de démonstration pour cet exercice.'; return; }
     attente.textContent = 'Chargement…';
-    try { const [{ montrer }] = await module3d(); if (!G.vivant || exo3d !== e.x.exo) return; const v = await montrer(scene, e.x.exo); if (!v) return; if (!G.vivant || exo3d !== e.x.exo) { v.fermer(); return; } G.vue = v; v.points(etapes[pos].n % exercice(e.x.exo).attention.length); attente.remove(); } catch (x) { console.warn(x); attente.textContent = 'La 3D n’a pas pu se charger. La séance continue sans elle.'; }
+    try { const [{ montrer }] = await module3d(); if (!G.vivant || exo3d !== e.x.exo) return; const v = await montrer(scene, e.x.exo); if (!v) return; if (!G.vivant || exo3d !== e.x.exo) { v.fermer(); return; } G.vue = v; numeroter(); attente.remove(); } catch (x) { console.warn(x); attente.textContent = 'La 3D n’a pas pu se charger. La séance continue sans elle.'; }
   }
   function entete(e) {
     const ex = exercice(e.x.exo), a = ex?.attention[e.n % ex.attention.length];
     nom.textContent = nomExo(e.x); serie.textContent = `Série ${e.n + 1} sur ${e.x.series}`;
-    conseil.replaceChildren(...(e.x.note ? [e.x.note] : a ? [h('b', { class: 'numero' }, (e.n % ex.attention.length) + 1), h('span', {}, a.texte)] : []));
+    conseil.replaceChildren(...(e.x.note ? [e.x.note] : a ? [h('button', { 'aria-pressed': 'false', onclick: () => { G.numero = !G.numero; numeroter(); } }, h('b', { class: 'numero' }, (e.n % ex.attention.length) + 1), h('span', {}, a.texte))] : []));
     [...avance.children].forEach((i, k) => { i.className = faite(etapes[k]) ? 'fait' : k === pos ? 'ici' : ''; });
     mouvement(e);
   }
