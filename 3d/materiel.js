@@ -10,6 +10,10 @@ const MAT = {
   haltere: new THREE.MeshStandardMaterial({ color: 0x3d4654, roughness: 0.55, metalness: 0.2 }),
   tapis: new THREE.MeshStandardMaterial({ color: 0x35506b, roughness: 0.95 }),
   mur: new THREE.MeshStandardMaterial({ color: 0x6b7687, roughness: 0.9, transparent: true, opacity: 0.45, depthWrite: false }),
+  bois: new THREE.MeshStandardMaterial({ color: 0xb98a55, roughness: 0.7 }),
+  elastique: new THREE.MeshStandardMaterial({ color: 0xe0603f, roughness: 0.6 }),
+  ballon: new THREE.MeshStandardMaterial({ color: 0x3f8fd0, roughness: 0.5 }),
+  serviette: new THREE.MeshStandardMaterial({ color: 0xd9d3c4, roughness: 1 }),
   pied_banc: new THREE.MeshStandardMaterial({ color: 0x3a3f46, metalness: 0.5, roughness: 0.4 }),
 };
 
@@ -22,9 +26,9 @@ export class Materiel {
     for (const m of liste || []) {
       if (m.type === 'barre' || m.type === 'barre_fixe' || m.type === 'poulie' || (m.type === 'cable' && m.tige)) {
         const grp = new THREE.Group();
-        const tige = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, m.type === 'barre' ? 2.0 : m.demi ? 2 * m.demi + 0.1 : m.type === 'poulie' ? 1.05 : m.tige || 1.3, 16), MAT.metal);
+        const tige = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, m.type === 'barre' ? m.nu || 2.0 : m.demi ? 2 * m.demi + 0.1 : m.type === 'poulie' ? 1.05 : m.tige || 1.3, 16), m.nu ? MAT.bois : MAT.metal);
         tige.rotation.z = Math.PI / 2; tige.castShadow = true; grp.add(tige);
-        if (m.type === 'barre') {
+        if (m.type === 'barre' && !m.nu) {   // nu : simple bâton de cette longueur
           for (const x of [-0.8, 0.8]) {
             const d = new THREE.Mesh(new THREE.CylinderGeometry(m.disque || 0.225, m.disque || 0.225, 0.05, 32), MAT.disque);
             d.rotation.z = Math.PI / 2; d.position.x = x; d.castShadow = true; grp.add(d);
@@ -73,6 +77,12 @@ export class Materiel {
         const grp = new THREE.Group(); grp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.18, 12), MAT.metal));
         for (const y of [-0.12, 0.12]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(m.rayon || 0.07, m.rayon || 0.07, 0.08, 6), MAT.haltere); t.position.y = y; t.castShadow = true; grp.add(t); }
         this.g.add(grp); (this.halteres ||= {}).m = grp;
+      } else if (m.type === 'ballon') {   // ballon souple entre deux points du corps
+        const o = new THREE.Mesh(new THREE.SphereGeometry(m.rayon, 32, 24), MAT.ballon); o.castShadow = true; this.g.add(o); (this.ballons ||= []).push({ o, entre: m.entre, d: v3(...(m.d || [0, 0, 0])) });
+      } else if (m.type === 'elastique') {   // élastique ou sangle tendu entre deux points : [x, y, z] fixe, main 'g' ou 'd', ou point du corps
+        const o = new THREE.Mesh(new THREE.CylinderGeometry(m.rayon || 0.007, m.rayon || 0.007, 1, 10), MAT[m.mat || 'elastique']); o.castShadow = true; this.g.add(o); (this.elastiques ||= []).push({ o, de: m.de, vers: m.vers });
+      } else if (m.type === 'boucle') {   // élastique en boucle autour des deux jambes (genoux, chevilles ou pieds)
+        const n = 28, l = Array.from({ length: n }, () => { const o = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 10), MAT.elastique); o.castShadow = true; this.g.add(o); return o; }); (this.boucles ||= []).push({ l, autour: m.autour, large: m.large || 0.05 });
       } else if (m.type === 'tapis') {
         const o = new THREE.Mesh(new THREE.BoxGeometry(...m.taille), MAT.tapis); o.position.set(...m.centre); o.receiveShadow = true; this.g.add(o);
       } else if (m.type === 'mur') {
@@ -155,6 +165,18 @@ export class Materiel {
       const g = v3(0, ...B.pivot), d = p.clone().sub(g); B.bras.forEach((q, i) => { q.position.copy(g).addScaledVector(d, 0.5); q.position.x = (i ? 1 : -1) * B.demi; q.scale.y = d.length(); q.quaternion.setFromUnitVectors(v3(0, 1, 0), d.clone().normalize()); });
     }
     if (this.halteres?.m && M.tenu?.g && M.tenu?.d) this.halteres.m.position.copy(M.tenu.g.centre).add(M.tenu.d.centre).multiplyScalar(0.5);
+    const point = (q) => Array.isArray(q) ? v3(...q) : (M.tenu?.[q]?.centre || J[q]).clone();
+    const tendre = (o, a, b) => { const d = b.clone().sub(a), L = d.length(); o.position.copy(a).addScaledVector(d, 0.5); o.scale.y = L; o.quaternion.setFromUnitVectors(v3(0, 1, 0), d.normalize()); };
+    for (const b of this.ballons || []) b.o.position.copy(point(b.entre[0])).add(point(b.entre[1])).multiplyScalar(0.5).add(b.d);
+    for (const e of this.elastiques || []) tendre(e.o, point(e.de), point(e.vers));
+    for (const b of this.boucles || []) {   // tour des deux jambes : deux demi-cercles reliés, dans le plan perpendiculaire aux segments
+      const pied = b.autour === 'pieds', suit = (c) => { const g = J['genou_' + c], ch = J['cheville_' + c], os = c === 'g' ? 'l' : 'r', q = pied ? D['foot_' + os] : D[(b.autour === 'genoux' ? 'thigh_' : 'calf_') + os];
+        const axe = pied ? v3(0, 0, 1).applyQuaternion(q) : b.autour === 'genoux' ? J['hanche_' + c].clone().sub(g).normalize() : g.clone().sub(ch).normalize();
+        return { axe, p: pied ? J['pointe_' + c].clone().add(v3(0, 0.022, -0.035).applyQuaternion(q)) : (b.autour === 'genoux' ? g : ch).clone().addScaledVector(axe, b.autour === 'genoux' ? 0.10 : 0.075) }; };
+      const G = suit('g'), R = suit('d'), axe = G.axe.clone().add(R.axe).normalize(), u = G.p.clone().sub(R.p); u.addScaledVector(axe, -u.dot(axe)).normalize(); const w = u.clone().cross(axe).normalize();
+      const [ru, rw] = pied ? [0.058, 0.040] : b.autour === 'genoux' ? [0.082, 0.088] : [0.056, 0.060], n = b.l.length, tour = (i) => { const k = i % n, dem = n / 2, g = k < dem, t = -Math.PI / 2 + (g ? k : k - dem) / (dem - 1) * Math.PI, sg = g ? 1 : -1; return (g ? G : R).p.clone().addScaledVector(u, sg * ru * Math.cos(t)).addScaledVector(w, sg * rw * Math.sin(t)); };
+      b.l.forEach((o, i) => { const p = tour(i), q = tour(i + 1); tendre(o, p, q); o.scale.x = 0.010; o.scale.z = b.large; const y = q.sub(p).normalize(), z = axe.clone().addScaledVector(y, -axe.dot(y)).normalize(); o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)); });
+    }
     for (const [c, k] of Object.entries(this.coussins || {})) {
       const s = c === 'g' ? 1 : -1, g = J['genou_' + c], h = J['hanche_' + c], ch = J['cheville_' + c], a = Math.atan2(g.x - h.x, g.z - h.z);
       const dans = v3(-s * Math.cos(a), 0, s * Math.sin(a)), relie = (o, p, q) => { const d = q.clone().sub(p); o.position.copy(p).addScaledVector(d, 0.5); o.scale.y = d.length(); o.quaternion.setFromUnitVectors(v3(0, 1, 0), d.normalize()); };

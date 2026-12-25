@@ -93,8 +93,8 @@ function poserBras(c, p, P, D, M) {
       const e = (br.extension ?? 10) * D2R, f2 = f.clone().multiplyScalar(Math.cos(e)).addScaledVector(n, -Math.sin(e));
       n = n.multiplyScalar(Math.cos(e)).addScaledVector(f, Math.sin(e)); f = f2;
       poignet = centre.clone().addScaledVector(f, -PAUME.long).addScaledVector(n, -PAUME.epais);
-    } else if (br.sol) {                        // main à plat au sol
-      f = V(br.doigts || [0, 0, 1]).normalize(); n = v3(0, -1, 0);
+    } else if (br.sol) {                        // main à plat au sol, ou contre un appui (normale : sens dans lequel la paume appuie)
+      n = V(br.normale || [0, -1, 0]).normalize(); f = V(br.doigts || [0, 0, 1]); f.addScaledVector(n, -f.dot(n)).normalize();
       k = f.clone().cross(n).multiplyScalar(s); poignet = V(br.sol);
     } else {                                    // main libre : décalage par rapport à l'épaule
       const dv = V(br.vers || [0.08 * s, -0.5, 0.05]);
@@ -164,7 +164,7 @@ function poserJambe(c, p, P, D) {
     P['calf_' + x] = hanche.clone().add(tourne(D['thigh_' + x], r.t0));
     D['calf_' + x] = D['thigh_' + x].clone().multiply(eul(jb.genou || 0, 0, 0));
     P['foot_' + x] = P['calf_' + x].clone().add(tourne(D['calf_' + x], r.m0));
-    D['foot_' + x] = D['calf_' + x].clone().multiply(eul(pd.extension || 0, 0, 0));
+    D['foot_' + x] = D['calf_' + x].clone().multiply(eul(pd.extension || 0, s * (pd.tourne || 0), s * (pd.eversion || 0)));   // eversion : plante du pied tournée vers l'extérieur ; tourne : pointe vers l'extérieur
   }
   P['ball_' + x] = P['foot_' + x].clone().add(tourne(D['foot_' + x], ecart('foot_' + x, 'ball_' + x)));
   D['ball_' + x] = pd.orteilsAuSol ? lacet : D['foot_' + x].clone().multiply(eul(pd.orteils || 0, 0, 0));
@@ -173,7 +173,7 @@ function poserJambe(c, p, P, D) {
 function poseBrute(p, materiel) {
   const P = {}, D = {}, b = p.bassin, lo = p.lombaire || {}, th = p.thorax || {}, te = p.tete || {};
   P.pelvis = V(b.pos);
-  D.pelvis = new THREE.Quaternion().setFromEuler(new THREE.Euler((b.tangage || 0) * D2R, (b.lacet || 0) * D2R, (b.roulis || 0) * D2R, 'YXZ'));
+  D.pelvis = new THREE.Quaternion().setFromEuler(new THREE.Euler((b.tangage || 0) * D2R, (b.lacet || 0) * D2R, (b.roulis || 0) * D2R, 'YXZ')).multiply(eul(0, b.vrille, 0));   // vrille : rotation autour de la colonne
   const ql = eul(lo.flex, lo.rot, lo.incl), qh = eul(te.flex, te.rot, te.incl), I = new THREE.Quaternion();
   D.spine_01 = D.pelvis.clone().multiply(I.clone().slerp(ql, 0.5));
   D.spine_02 = D.pelvis.clone().multiply(ql);

@@ -45,7 +45,7 @@ export async function montrer(zone, idExo) {
   for (let i = 0; i <= 12; i++) { const { J } = calculerPose(poseAuTemps(ex, (i / 12) * fin).pose, ex.materiel, ex.ancres); for (const k in J) boite.expandByPoint(J[k]); }
   boite.getCenter(centre); const grandeur = boite.getSize(new THREE.Vector3()).length();
   let t = 0, vitesse = 1, pause = false, points = new Set(), vivant = true, avant = performance.now(), vueActuelle = 'trois_quarts';
-  const cadrer = () => { camera.position.copy(centre).addScaledVector(new THREE.Vector3(...VUES[vueActuelle][1]).normalize(), Math.max(2.9, grandeur * 1.9) * Math.max(1, 0.95 / camera.aspect)); controles.target.copy(centre); controles.update(); };
+  const cadrer = () => { camera.position.copy(centre).addScaledVector(new THREE.Vector3(...(vueActuelle === 'trois_quarts' && ex.angle || VUES[vueActuelle][1])).normalize(), Math.max(2.9, grandeur * 1.9) * Math.max(1, 0.95 / camera.aspect)); controles.target.copy(centre); controles.update(); };
   const taille = () => { const l = zone.clientWidth, h = zone.clientHeight; if (!l || !h) return; renderer.setSize(l, h); camera.aspect = l / h; camera.updateProjectionMatrix(); };
   taille(); cadrer(); const suivi = new ResizeObserver(taille); suivi.observe(zone);
   const v = new THREE.Vector3();

@@ -56,16 +56,18 @@ export function ouvrirExercice(idExo, choisir) {
     const vus = new Set(), lignes = e.attention.map((a, n) => h('button', { 'aria-pressed': 'false', onclick: () => { if (!vus.delete(n)) vus.add(n); numeroter(); } }, a.texte)), tous = h('button', { class: 'pilule', 'aria-pressed': 'false', onclick: () => { const tout = vus.size < lignes.length; vus.clear(); if (tout) lignes.forEach((_, n) => vus.add(n)); numeroter(); } }, 'Numéros');
     const numeroter = () => { vue?.points(vus); lignes.forEach((b, n) => b.setAttribute('aria-pressed', vus.has(n))); const tout = vus.size === lignes.length; tous.classList.toggle('actif', tout); tous.setAttribute('aria-pressed', tout); };
     f.element.querySelector('h2').textContent = e.nom; f.element.scrollTop = 0; vue?.fermer(); vue = null;
-    const sources = [...new Set(e.attention.flatMap((a) => a.src || []))];
+    const K = e.kine, sources = [...new Set([...(K?.src || []), ...e.attention.flatMap((a) => a.src || [])])], refs = (l) => l.map((x) => SOURCES[x].ref).join(', ');
     corps.replaceChildren(h('div', { class: 'fiche' }, h('div', { class: 'cadre3d' }, zone, reglages), h('div', {},
       choisir && h('button', { class: 'principal geant', onclick: () => { f.fermer(); choisir(i); } }, 'Choisir cet exercice'),
+      K && h('div', { class: 'kine' }, h('p', {}, K.but), h('p', {}, h('b', {}, `${K.dose[0]} × ${K.dose[1]}`), K.dose[3] && ` · ${K.dose[3]}`), K.prudence && h('p', { class: 'prudence' }, K.prudence)),
       h('ol', { class: 'points' }, lignes.map((b) => h('li', {}, b))),
       autre && h('button', { class: 'mouvement', onclick: () => afficher(autre.id) }, vignette(autre.id), h('span', {}, h('small', {}, autre.famille === 'salle' ? 'La version en salle' : 'La version sans machine'), h('b', {}, autre.nom)), icone('echange')),
       h('details', { class: 'consigne' }, h('summary', {}, 'Muscles'), muscles),
-      h('details', { class: 'consigne' }, h('summary', {}, 'Sources'), sources.length ? sources.map((x) => h('p', {}, SOURCES[x] ? h('a', { href: SOURCES[x].url, target: '_blank', rel: 'noopener' }, SOURCES[x].ref) : x)) : null, e.attention.some((a) => !a.src) && h('p', {}, 'Une partie des consignes attend encore sa source.')))));
+      h('details', { class: 'consigne' }, h('summary', {}, 'Sources'), sources.length ? sources.map((x) => h('p', {}, SOURCES[x] ? h('a', { href: SOURCES[x].url, target: '_blank', rel: 'noopener' }, SOURCES[x].ref) : x, K && SOURCES[x]?.appui && ` : ${SOURCES[x].appui}`)) : null,
+        K ? h('p', {}, K.doseSrc ? `Séries et répétitions : ${refs(K.doseSrc)}.` : `Séries et répétitions : usage des kinés, sans étude précise${K.rythmeSrc ? ` ; le rythme vient de ${refs(K.rythmeSrc)}` : ''}.`, ' Les consignes sans étude citée sont aussi de l’usage.') : e.attention.some((a) => !a.src) && h('p', {}, 'Une partie des consignes attend encore sa source.')))));
     try {
       const [{ montrer }, { NIVEAUX, nomMuscle }] = await module3d(); if (!ouverte || !zone.isConnected) return;
-      muscles.append(...Object.entries(ROLES).filter(([k]) => e.muscles[k]?.length).map(([k, [nom, niveau]]) => { const c = h('i'); c.style.background = NIVEAUX[niveau].css; return h('p', { class: 'muscle' }, c, h('b', {}, nom), ' : ', e.muscles[k].map(nomMuscle).join(', ')); }));
+      muscles.append(...Object.entries(ROLES).filter(([k]) => e.muscles[k]?.length).map(([k, [nom, niveau]]) => { const c = h('i'); c.style.background = NIVEAUX[niveau].css; return h('p', { class: 'muscle' }, c, h('b', {}, K?.etire && k === 'primaires' ? 'Étirés' : nom), ' : ', e.muscles[k].map(nomMuscle).join(', ')); }));
       vue = await montrer(zone, i); if (!vue) return; if (!ouverte) { vue.fermer(); return; } zone.querySelector('.attente')?.remove(); numeroter();
       let pause = false, lent = false; const jeu = h('button', { class: 'rond', 'aria-label': 'Pause', onclick: () => { pause = !pause; vue.pause(pause); jeu.replaceChildren(icone(pause ? 'lecture' : 'pause')); jeu.setAttribute('aria-label', pause ? 'Lecture' : 'Pause'); } }, icone('pause'));
       reglages.append(tous, jeu, h('button', { class: 'rond', 'aria-label': 'Ralenti', onclick: (x) => { lent = !lent; vue.vitesse(lent ? 0.5 : 1); x.currentTarget.classList.toggle('actif', lent); } }, '½'), h('button', { class: 'rond', 'aria-label': 'Changer d’angle', onclick: () => vue.tourner() }, icone('angle')));
@@ -95,11 +97,10 @@ function carteParcours(p, choisir, refaire) {
 }
 
 let rayonVu = 'muscu';
-// course : ce qu'il faut montrer derrière l'onglet « Course ». Sans lui, la bibliothèque sert à choisir un exercice.
-export function bibliotheque(choisir, course) {
-  if (!course) return bibliothequeMuscu(choisir);
-  const corps = h('div'), b = [['muscu', 'Musculation'], ['course', 'Course']].map(([k, n]) => h('button', { onclick: () => montrer(k) }, n)), montrer = (k) => { rayonVu = k; b.forEach((x, i) => { x.classList.toggle('actif', (k === 'course') === !!i); x.setAttribute('aria-pressed', (k === 'course') === !!i); }); corps.replaceChildren(k === 'course' ? course() : bibliothequeMuscu()); };
-  montrer(rayonVu); return h('div', {}, h('div', { class: 'segments larges rayons' }, b), corps);
+// kine et course : ce qu'il faut montrer derrière ces onglets. Sans course, la bibliothèque sert à choisir un exercice.
+export function bibliotheque(choisir, { kine, course }) {
+  const corps = h('div'), rayons = [['muscu', 'Musculation', () => bibliothequeMuscu(choisir)], ['kine', 'Kiné', kine], ['course', 'Course', course]].filter((r) => r[2]), b = rayons.map(([k, n]) => h('button', { onclick: () => montrer(k) }, n)), montrer = (k) => { rayonVu = k; b.forEach((x, i) => { x.classList.toggle('actif', rayons[i][0] === k); x.setAttribute('aria-pressed', rayons[i][0] === k); }); corps.replaceChildren(rayons.find((r) => r[0] === k)[2]()); };
+  montrer(rayons.some((r) => r[0] === rayonVu) ? rayonVu : 'muscu'); return h('div', {}, h('div', { class: 'segments larges rayons' }, b), corps);
 }
 function bibliothequeMuscu(choisir) {
   const liste = h('div'), cherche = h('input', { type: 'search', placeholder: 'Chercher', 'aria-label': 'Chercher un exercice', oninput: () => remplir() });

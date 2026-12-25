@@ -3,7 +3,8 @@ import { essentiel, geler } from './course.js';
 import { blocsVus, equivalent, exercice, familleDe, nomExo } from './muscu.js';
 import { EFFORTS, agenda, agendaVue, bibliotheque, cleCourse, confirmer, derouleCourse, essayer, fenetre, fenetrePartage, graphique, message, ouvrirExercice, telecharger, vignette } from './commun.js';
 import { dureeSeance, fichierIcs } from './agenda.js';
-import { bibliothequeCourse, placer } from './biblio-course.js';
+import { bibliothequeCourse, fenetrePlacer, placer } from './biblio-course.js';
+import { bibliothequeKine } from './kine.js';
 import { bandeauBrouillon, choisirCourse, ecranEditeur, editer, fenetreAjout } from './editeur.js';
 import { resultatAttendu } from './seances-course.js';
 import { changerAllures, dernierTest, fenetreVma } from './vma.js';
@@ -76,7 +77,7 @@ const sousTitre = (s, allures) => { if (s.sport === 'course') { const e = essent
 function carte(s, allures) {
   const faite = s.retour?.fait, visuel = s.sport === 'course' ? graphique(s, allures) : h('div', { class: 'apercu' }, s.blocs.flatMap((b) => b.exos).filter((x) => exercice(x.exo)).slice(0, 4).map((x) => vignette(x.exo)));
   return h('button', { class: `vedette ${s.sport}${faite ? ' faite' : ''}`, onclick: () => aller('/moi/seance/' + s.id) },
-    h('span', { class: 'genre' }, icone(faite ? 'fait' : s.sport), faite ? 'Faite' : s.sport === 'course' ? 'Course' : familleDe(s) === 'salle' ? 'Salle' : 'Calisthénie'),
+    h('span', { class: 'genre' }, icone(faite ? 'fait' : s.sport), faite ? 'Faite' : s.sport === 'course' ? 'Course' : { salle: 'Salle', kine: 'Kiné' }[familleDe(s)] || 'Calisthénie'),
     h('b', {}, s.titre), h('span', { class: 'infos' }, sousTitre(s, allures), ' · ', dureeTexte(dureeSeance(s, allures))), visuel);
 }
 const conseil = () => matchMedia('(max-width: 799px)').matches && !matchMedia('(display-mode: standalone)').matches && h('p', { class: 'aide' }, 'Astuce : « Ajouter à l’écran d’accueil » dans le menu du navigateur, puis ouvre l’appli par son icône. Sur iPhone, colle ensuite ton lien dans l’appli.');
@@ -113,7 +114,7 @@ const envoyerRetour = essayer(async (E) => { const l = E.seances.filter((s) => s
 
 const enAttente = (E, rafraichir) => E.direct && bandeauBrouillon((i) => aller('/moi/modifier/' + i), rafraichir, E.athlete.id);
 export function ecranAgenda(rafraichir) { const E = monEspace(); return h('div', {}, enAttente(E, rafraichir), agenda({ seances: E.seances, allures: E.allures, ouvrir: (s) => aller('/moi/seance/' + s.id), marque, rafraichir, ajouter: E.direct ? (date) => fenetreAjout(athlete(E.athlete.id), date, (i) => aller('/moi/modifier/' + i), rafraichir) : undefined })); }
-export const ecranExercices = () => { const E = monEspace(); return bibliotheque(null, () => bibliothequeCourse(E.direct ? { a: athlete(E.athlete.id), fini: (s) => { jourVu = s.date; aller('/moi/jour'); } } : { allures: E.allures })); };
+export const ecranExercices = () => { const E = monEspace(), a = E.direct && athlete(E.athlete.id), fini = (s) => { jourVu = s.date; aller('/moi/jour'); }; return bibliotheque(null, { kine: () => bibliothequeKine({ ajouter: a && ((q) => fenetrePlacer(a, q, '', fini)) }), course: () => bibliothequeCourse(a ? { a, fini } : { allures: E.allures }) }); };
 export function ecranModifier(i) { return monEspace().direct && editer(i) ? ecranEditeur((date) => { if (date) jourVu = agendaVue.jour = date; aller(seance(i) ? '/moi/seance/' + i : '/moi/jour'); }) : h('p', { class: 'vide' }, 'Séance introuvable.'); }
 
 // ---------- Une séance : le résumé ----------

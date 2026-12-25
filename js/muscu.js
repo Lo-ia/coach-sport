@@ -27,7 +27,9 @@ const COTES = { 'souleve-une-jambe': 'par jambe', 'pont-une-jambe': 'par jambe',
   pistol: 'par jambe', 'pistol-banc': 'par jambe', 'fente-arriere-halteres': 'par jambe', 'fente-avant': 'par jambe', 'montee-banc-halteres': 'par jambe', 'montee-banc': 'par jambe', 'front-lever-une-jambe': 'par jambe', 'l-sit-une-jambe': 'par jambe', 'traction-archer': 'par bras', 'traction-un-bras': 'par bras', 'pompe-archer': 'par bras', 'pompe-une-main': 'par bras',
   'rotation-externe-poulie': 'par côté', 'rotation-externe-sol': 'par côté', 'dead-bug': 'par côté', 'dead-bug-poulie': 'par côté', 'drapeau-groupe': 'par côté', drapeau: 'par côté' };
 // Dose proposée quand on choisit un exercice : figures tenues par défaut 5 à 10 s, sinon 8 à 12 répétitions.
-export const doseDe = (id) => [DOSES[id] || (TENUS.includes(id) ? '5-10 s' : '8-12'), COTES[id]].filter(Boolean).join(' ');
+export const doseDe = (id) => exercice(id)?.kine?.dose[1] || [DOSES[id] || (TENUS.includes(id) ? '5-10 s' : '8-12'), COTES[id]].filter(Boolean).join(' ');
+// Exercice prêt à prescrire : dose et consigne du mouvement de kiné, sinon la dose d'usage en muscu.
+export function prescrire(id) { const d = exercice(id)?.kine?.dose; return { exo: id, series: d ? d[0] : 3, reps: doseDe(id), charge: '', rir: d ? '' : '2', repos: d ? d[2] : 90, note: d?.[3] || '' }; }
 export const tenu = (x) => /\d\s*s\b/i.test(x.reps || '');
 // Version maison (ou salle) d'une séance : chaque exercice de l'autre famille est remplacé par son équivalent ; ni la charge ni la consigne propre à l'exercice ne se transposent.
 export function basculer(x, famille) {
@@ -37,8 +39,8 @@ export function basculer(x, famille) {
   return y;
 }
 export const blocsVus = (s) => (s.retour?.version ? s.blocs.map((b) => ({ ...b, exos: b.exos.map((x) => basculer(x, s.retour.version)) })) : s.blocs);
-// Famille principale d'une séance : dit si elle est prévue en salle ou sans machine.
-export function familleDe(s) { const l = s.blocs.flatMap((b) => b.exos).map((x) => exercice(x.exo)?.famille); return l.filter((f) => f === 'salle').length * 2 > l.length ? 'salle' : 'calisthenie'; }
+// Famille principale d'une séance : de kiné, prévue en salle ou sans machine.
+export function familleDe(s) { const l = s.blocs.flatMap((b) => b.exos).map((x) => exercice(x.exo)?.famille); const n = l.filter((f) => f === 'kine').length; if (n && n * 2 >= l.length) return 'kine'; return l.filter((f) => f === 'salle').length * 2 > l.length ? 'salle' : 'calisthenie'; }
 // Ordre des séries pendant la séance : dans un bloc on alterne les exercices, tour après tour.
 export const ordreSeries = (blocs) => blocs.flatMap((b, ib) => Array.from({ length: Math.max(...b.exos.map((x) => x.series)) }, (_, n) => b.exos.flatMap((x, ie) => (n < x.series ? [{ ib, ie, n, x, cle: `${ib}.${ie}` }] : []))).flat());
 // Ce qui a été noté la dernière fois sur cet exercice, pour pré-remplir : la même série, sinon la dernière notée.
@@ -48,9 +50,9 @@ export function derniereFois(seances, s, exo, n) {
   return null;
 }
 
-// Durée estimée : 4 s par répétition (ou la durée tenue), plus le repos, plus 6 min d'échauffement. Un ordre de grandeur, pas une mesure.
+// Durée estimée : 4 s par répétition (ou la durée tenue), plus le repos, plus 6 min d'échauffement (sauf séance de kiné). Un ordre de grandeur, pas une mesure.
 export function dureeMuscu(seance) {
-  let s = 360;
+  let s = familleDe(seance) === 'kine' ? 0 : 360;
   for (const b of seance.blocs) for (const x of b.exos) { const n = (String(x.reps).match(/\d+/g) || ['10']).map(Number), v = Math.max(...n), cotes = /(côté|jambe|bras)/i.test(x.reps) ? 2 : 1; s += (x.series || 1) * ((tenu(x) ? v : v * 4) * cotes + (x.repos ?? 90)); }
   return Math.round(s);
 }

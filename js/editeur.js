@@ -2,7 +2,8 @@
 import { ZONES, allureTexte, cibleTexte, degeler, distanceTexte, lireAllure, mesureTexte, metres, temps, total } from './course.js';
 import { bibliothequeCourse, placer } from './biblio-course.js';
 import { seanceCourse } from './seances-course.js';
-import { FAMILLES, MODELES_MUSCU, basculer, doseDe, dureeMuscu, equivalent, exercice, nomExo } from './muscu.js';
+import { FAMILLES, MODELES_MUSCU, basculer, dureeMuscu, equivalent, exercice, familleDe, nomExo, prescrire } from './muscu.js';
+import { SEANCES_KINE, bibliothequeKine, contenuKine } from './kine.js';
 import { bibliotheque, confirmer, essayer, fenetre, message, ouvrirExercice } from './commun.js';
 import { athlete, etat, sauver, seance } from './stockage.js';
 import { verifierSeance } from './seances.js';
@@ -18,7 +19,7 @@ export function nouveau(sport, date, idAthlete) {
 // Ajouter une séance un jour donné : la course se choisit dans la bibliothèque, ou s'écrit soi-même.
 export function fenetreAjout(a, date, ouvrir, rafraichir) {
   const creer = (sport) => { f.fermer(); nouveau(sport, date, a.id); ouvrir(brouillon.s.id); };
-  const f = fenetre(`Ajouter le ${jourTexte(date)}`, h('div', { class: 'grands' }, h('button', { onclick: () => { f.fermer(); choisirCourse(a.allures, (q) => { placer(a, q, date, ''); message(`${q.titre} : ${jourTexte(date)}.`); rafraichir(); }); } }, icone('course'), 'Course', h('small', {}, 'Choisir dans la bibliothèque')), h('button', { onclick: () => creer('course') }, icone('course'), 'Course sur mesure', h('small', {}, 'Écrire la séance étape par étape')), h('button', { onclick: () => creer('muscu') }, icone('muscu'), 'Muscu / calisthénie')));
+  const f = fenetre(`Ajouter le ${jourTexte(date)}`, h('div', { class: 'grands' }, h('button', { onclick: () => { f.fermer(); choisirCourse(a.allures, (q) => { placer(a, q, date, ''); message(`${q.titre} : ${jourTexte(date)}.`); rafraichir(); }); } }, icone('course'), 'Course', h('small', {}, 'Choisir dans la bibliothèque')), h('button', { onclick: () => creer('course') }, icone('course'), 'Course sur mesure', h('small', {}, 'Écrire la séance étape par étape')), h('button', { onclick: () => creer('muscu') }, icone('muscu'), 'Muscu, calisthénie ou kiné')));
 }
 export function choisirCourse(allures, suite) { const f = fenetre('Choisir une course', bibliothequeCourse({ allures, choisir: (q) => { f.fermer(); suite(q); } }), { large: true }); }
 // Brouillon repris tel quel, sauf si la séance a changé ailleurs entre-temps (remplacée, reçue de nouveau, supprimée).
@@ -58,11 +59,10 @@ export function ecranEditeur(retour) {
         (v) => { const [g, z] = v.split(':'); e.cible = g === 'zone' ? { genre: g, zone: z } : g === 'fc' ? { genre: g, zone: +z } : g === 'allure' ? { genre: g, min: 230, max: 237 } : g === 'effort' ? { genre: g, niveau: 8 } : { genre: 'libre' }; dessiner(); }, 'Cible'),
       detail, h('label', { class: 'case', title: 'L’étape se termine quand l’athlète appuie sur LAP' }, h('input', { type: 'checkbox', checked: e.lap, onchange: (x) => { e.lap = x.target.checked; maj(); } }), 'fin au bouton LAP'), outils(b.etapes, i, dessiner, 'l’étape'));
   }
-  const nouvelExo = (i) => ({ exo: i, series: 3, reps: doseDe(i), charge: '', rir: '2', repos: 90, note: '' });
-  const choisirExo = (f) => { const w = fenetre('Choisir un exercice', bibliotheque((i) => { w.fermer(); f(i); }), { large: true }); };
+  const choisirExo = (f) => { const w = fenetre('Choisir un exercice', bibliotheque(...((prendre) => [prendre, { kine: () => bibliothequeKine({ choisir: prendre }) }])((i) => { w.fermer(); f(i); })), { large: true }); };
   function exoMuscu(b, x, i) {
     const autre = equivalent(x.exo), maj = (k) => (v) => { x[k] = v; majResume(); };
-    return h('div', { class: 'prescrit' }, h('div', { class: 'ligne' }, h('b', {}, nomExo(x)), exercice(x.exo) && h('button', { class: 'discret', onclick: () => ouvrirExercice(x.exo) }, 'Voir en 3D'), h('button', { class: 'discret', onclick: () => choisirExo((n) => { if (n !== x.exo) x.reps = doseDe(n); x.exo = n; delete x.nom; dessiner(); }) }, 'Changer'), outils(b.exos, i, dessiner, 'l’exercice')),
+    return h('div', { class: 'prescrit' }, h('div', { class: 'ligne' }, h('b', {}, nomExo(x)), exercice(x.exo) && h('button', { class: 'discret', onclick: () => ouvrirExercice(x.exo) }, 'Voir en 3D'), h('button', { class: 'discret', onclick: () => choisirExo((n) => { if (n !== x.exo) { const p = prescrire(n), avant = exercice(x.exo)?.kine, garde = !avant && !exercice(n).kine; Object.assign(x, garde ? { reps: p.reps } : { ...p }); } x.exo = n; delete x.nom; dessiner(); }) }, 'Changer'), outils(b.exos, i, dessiner, 'l’exercice')),
       autre && h('small', {}, `Équivalent ${FAMILLES[autre.famille].toLowerCase()} : ${autre.nom} (l’athlète peut basculer)`),
       h('div', { class: 'champs' }, champ('Séries', nombre(x.series, 1, 20, maj('series'), 'Séries')), champ('Répétitions ou durée', texte(x.reps, maj('reps'), { maxlength: 40 })), champ('Charge', texte(x.charge, maj('charge'), { maxlength: 40, placeholder: 'ex. 40 kg' })), champ('Reps en réserve', texte(x.rir, maj('rir'), { maxlength: 10 })), champ('Repos (s)', nombre(x.repos, 0, 900, maj('repos'), 'Repos en secondes')), champ('Consigne', texte(x.note, maj('note'), { maxlength: 300 }), 'grand')));
   }
@@ -70,7 +70,7 @@ export function ecranEditeur(retour) {
     h('div', { class: 'ligne' }, texte(b.nom, (v) => { b.nom = v; B.change = true; }, { class: 'nombloc', 'aria-label': 'Nom du bloc', maxlength: 60 }), s.sport === 'course' && h('div', { class: 'fois' }, 'Séries ', nombre(b.series || 1, 1, 10, (v) => { if (v > 1) { b.series = v; b.pause ??= 180; } else { delete b.series; delete b.pause; } dessiner(); }, 'Nombre de séries'), ' Répétitions ', nombre(b.fois, 1, 50, (v) => { b.fois = v; majResume(); }, 'Nombre de répétitions')),
       b.series > 1 && h('label', { class: 'fois' }, 'Pause entre les séries ', choix([...new Set([0, 60, 90, 120, 150, 180, 240, 300, 360, 480, 600, b.pause])].sort((x, y) => x - y).map((v) => [v, v ? mesureTexte({ mesure: 'temps', valeur: v }) : 'aucune']), b.pause, (v) => { b.pause = +v; majResume(); }, 'Pause entre les séries')), outils(s.blocs, i, dessiner, 'le bloc')),
     s.sport === 'course' ? [b.etapes.map((e, k) => etapeCourse(b, e, k)), h('button', { onclick: () => { b.etapes.push(temps(300, { genre: 'zone', zone: 'E' })); dessiner(); } }, '+ Étape')]
-      : [b.exos.map((x, k) => exoMuscu(b, x, k)), h('button', { onclick: () => choisirExo((n) => { b.exos.push(nouvelExo(n)); dessiner(); }) }, '+ Exercice')]);
+      : [b.exos.map((x, k) => exoMuscu(b, x, k)), h('button', { onclick: () => choisirExo((n) => { b.exos.push(prescrire(n)); dessiner(); }) }, '+ Exercice')]);
 
   async function partirDe(q, avecNote) {
     if ((B.change || !B.neuf) && !(await confirmer('Remplacer le contenu ?', `« ${q.titre} » remplace les blocs actuels de cette séance.`, 'Remplacer'))) { dessiner(); return; }
@@ -83,10 +83,10 @@ export function ecranEditeur(retour) {
       h('div', { class: 'ligne' }, h('button', { onclick: () => retour(s.date) }, '‹ Retour'), h('h2', {}, `${s.sport === 'course' ? 'Course' : 'Muscu / calisthénie'} · ${a.nom}`)),
       h('section', { class: 'carte champs' }, champ('Titre', texte(s.titre, (v) => { s.titre = v; B.change = true; }, { maxlength: 120 }), 'grand'),
         champ('Date', h('input', { type: 'date', value: s.date, required: true, onchange: (e) => { if (e.target.value) { s.date = e.target.value; B.change = true; } } })), champ('Heure (facultatif)', h('input', { type: 'time', value: s.heure, onchange: (e) => { s.heure = e.target.value; B.change = true; } })),
-        s.sport === 'course' ? h('button', { onclick: () => choisirCourse(a.allures, (q) => partirDe(q, true)) }, 'Choisir dans la bibliothèque') : champ('Partir d’un modèle', choix([['', 'Choisir…'], ...MODELES_MUSCU.map((m) => [m.cle, m.titre])], '', (k) => { const m = MODELES_MUSCU.find((x) => x.cle === k); if (m) partirDe({ ...m, blocs: m.blocs() }); }, 'Modèle')),
+        s.sport === 'course' ? h('button', { onclick: () => choisirCourse(a.allures, (q) => partirDe(q, true)) }, 'Choisir dans la bibliothèque') : champ('Partir d’un modèle', choix([['', 'Choisir…'], ...MODELES_MUSCU.map((m) => [m.cle, m.titre]), ...SEANCES_KINE.map((m) => [m.cle, `Kiné · ${m.titre}`])], '', (k) => { const m = MODELES_MUSCU.find((x) => x.cle === k), q = SEANCES_KINE.find((x) => x.cle === k); if (m) partirDe({ ...m, blocs: m.blocs() }); else if (q) partirDe(contenuKine(q), true); }, 'Modèle')),
         h('label', { class: 'case' }, h('input', { type: 'checkbox', checked: s.prioritaire, onchange: (e) => { s.prioritaire = e.target.checked; B.change = true; } }), 'Séance prioritaire'),
         champ('Consigne pour l’athlète', h('textarea', { rows: 2, maxlength: 1500, value: s.note, oninput: (e) => { s.note = e.target.value; B.change = true; } }), 'grand')),
-      s.sport === 'muscu' && h('div', { class: 'ligne' }, 'Toute la séance en version : ', Object.entries(FAMILLES).map(([k, n]) => h('button', { onclick: () => { s.blocs.forEach((b) => { b.exos = b.exos.map((x) => basculer(x, k)); }); dessiner(); } }, n))),
+      s.sport === 'muscu' && familleDe(s) !== 'kine' && h('div', { class: 'ligne' }, 'Toute la séance en version : ', Object.entries(FAMILLES).map(([k, n]) => h('button', { onclick: () => { s.blocs.forEach((b) => { b.exos = b.exos.map((x) => basculer(x, k)); }); dessiner(); } }, n))),
       ...s.blocs.map(bloc), h('button', { onclick: () => { s.blocs.push(s.sport === 'course' ? { nom: 'Bloc', fois: 1, etapes: [temps(300, { genre: 'zone', zone: 'E' })] } : { nom: `Bloc ${s.blocs.length + 1}`, exos: [] }); dessiner(); } }, '+ Bloc'),
       s.sport === 'course' && h('button', { onclick: () => { const n = s.blocs.findIndex((b) => /^retour/i.test(b.nom)); s.blocs.splice(n < 0 ? s.blocs.length : n, 0, { ...seanceCourse('30-30').blocs()[1], nom: 'Séries', fois: 10 }); dessiner(); } }, '+ Séries (2 × 10 × 30/30)'),
       h('div', { class: 'barre' }, resume, !B.neuf && h('button', { class: 'danger', onclick: async () => { if (!(await confirmer('Supprimer la séance ?', `« ${s.titre} », ${jourTexte(s.date)}. ${s.intervals ? 'Elle restera chez Intervals : supprime-la aussi là-bas. ' : ''}C’est définitif.`, 'Supprimer', true))) return; etat.coach.seances = etat.coach.seances.filter((x) => x.id !== s.id); sauver(); brouillon = null; message('Séance supprimée.'); retour(s.date); } }, 'Supprimer'), h('button', { class: 'principal', onclick: enregistrer }, 'Enregistrer'))].filter(Boolean));

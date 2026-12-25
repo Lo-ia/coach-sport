@@ -32,7 +32,7 @@ export function ecranGuide(s, seances, { quitter, terminer }) {
   };
 
   // Numéro du conseil sur le corps : caché au départ, montré ou caché en touchant le conseil. Le choix reste pour toute la séance.
-  const numeroter = () => { const e = etapes[pos], n = exercice(e.x.exo)?.attention.length; G.vue?.points(G.numero && n && !e.x.note ? [e.n % n] : []); conseil.querySelector('button')?.setAttribute('aria-pressed', !!G.numero); };
+  const numeroter = () => { const e = etapes[pos], n = exercice(e.x.exo)?.attention.length; G.vue?.points(G.numero && n && (!e.x.note || (exercice(e.x.exo).kine && e.n)) ? [e.n % n] : []); conseil.querySelector('button')?.setAttribute('aria-pressed', !!G.numero); };
   async function mouvement(e) {
     if (exo3d === e.x.exo) { numeroter(); return; }
     exo3d = e.x.exo; G.vue?.fermer(); G.vue = null; const attente = scene.querySelector('.attente') || scene.appendChild(h('div', { class: 'attente' }));
@@ -40,22 +40,23 @@ export function ecranGuide(s, seances, { quitter, terminer }) {
     attente.textContent = 'Chargement…';
     try { const [{ montrer }] = await module3d(); if (!G.vivant || exo3d !== e.x.exo) return; const v = await montrer(scene, e.x.exo); if (!v) return; if (!G.vivant || exo3d !== e.x.exo) { v.fermer(); return; } G.vue = v; numeroter(); attente.remove(); } catch (x) { console.warn(x); attente.textContent = 'La 3D n’a pas pu se charger. La séance continue sans elle.'; }
   }
+  // Consigne écrite par le coach d'abord ; en kiné, elle laisse la place aux points du mouvement dès la deuxième série.
   function entete(e) {
     const ex = exercice(e.x.exo), a = ex?.attention[e.n % ex.attention.length];
     nom.textContent = nomExo(e.x); serie.textContent = `Série ${e.n + 1} sur ${e.x.series}`;
-    conseil.replaceChildren(...(e.x.note ? [e.x.note] : a ? [h('button', { 'aria-pressed': 'false', onclick: () => { G.numero = !G.numero; numeroter(); } }, h('b', { class: 'numero' }, (e.n % ex.attention.length) + 1), h('span', {}, a.texte))] : []));
+    conseil.replaceChildren(...(e.x.note && !(ex?.kine && a && e.n) ? [e.x.note] : a ? [h('button', { 'aria-pressed': 'false', onclick: () => { G.numero = !G.numero; numeroter(); } }, h('b', { class: 'numero' }, (e.n % ex.attention.length) + 1), h('span', {}, a.texte))] : []));
     [...avance.children].forEach((i, k) => { i.className = faite(etapes[k]) ? 'fait' : k === pos ? 'ici' : ''; });
     mouvement(e);
   }
   function saisir() {
     clearInterval(G.repos); clearInterval(G.chrono); const e = etapes[pos]; entete(e);
     const avant = derniereFois(seances, s, e.x.exo, e.n), ici = note(e) || (e.n && s.retour?.series[e.cle]?.[e.n - 1]) || avant, bornes = (e.x.reps.match(/\d+/g) || ['10']), secondes = tenu(e.x), cote = / par (jambe|bras|côté)/.exec(e.x.reps);
-    const reps = pas(secondes ? 'Durée' : 'Répétitions', (secondes ? 's' : 'reps') + (cote ? cote[0] : ''), ici?.reps || bornes.at(-1), { cran: secondes ? 5 : 1, min: 1 }), charge = pas('Charge', exercice(e.x.exo)?.famille === 'salle' ? 'kg' : 'kg de lest', ici?.charge || (nombre(e.x.charge) !== null ? ecrit(nombre(e.x.charge)) : ''), { cran: 1 });
+    const reps = pas(secondes ? 'Durée' : 'Répétitions', (secondes ? 's' : 'reps') + (cote ? cote[0] : ''), ici?.reps || bornes.at(-1), { cran: secondes ? 5 : 1, min: 1 }), ex = exercice(e.x.exo), haltere = ex?.materiel?.some((m) => m.type === 'halteres'), sansCharge = ex?.famille === 'kine' && !haltere, charge = pas('Charge', ex?.famille === 'salle' || haltere ? 'kg' : 'kg de lest', ici?.charge || (nombre(e.x.charge) !== null ? ecrit(nombre(e.x.charge)) : ''), { cran: 1 });
     const chrono = secondes && h('button', { class: 'rond', 'aria-label': 'Chronomètre', onclick: () => { if (G.enChrono) { clearInterval(G.chrono); G.enChrono = false; chrono.classList.remove('actif'); return; } const t0 = Date.now(); G.enChrono = true; chrono.classList.add('actif'); reps.champ.value = '0'; G.chrono = setInterval(() => { reps.champ.value = String(Math.round((Date.now() - t0) / 1000)); }, 250); } }, icone('chrono')); G.enChrono = false;
     bas.className = 'commandes'; bas.replaceChildren(...[
       h('p', { class: 'cible' }, h('b', {}, e.x.reps.replace(/ par .*/, '')), secondes ? '' : ' reps', cote && cote[0], e.x.rir && h('span', {}, ` · ${e.x.rir.replace('-', ' ou ')} en réserve`)),
-      h('div', { class: 'reglage' }, charge.vue, reps.vue, chrono),
-      h('button', { class: 'principal geant', onclick: essayer(() => { preparerSon(); clearInterval(G.chrono); (retour().series[e.cle] ||= Array.from({ length: e.x.series }, () => null))[e.n] = { reps: reps.champ.value.trim(), charge: charge.champ.value.trim(), fait: true }; sauver(); suivante(e.x.repos); }) }, icone('fait'), 'Série faite'),
+      h('div', { class: 'reglage' }, !sansCharge && charge.vue, reps.vue, chrono),
+      h('button', { class: 'principal geant', onclick: essayer(() => { preparerSon(); clearInterval(G.chrono); (retour().series[e.cle] ||= Array.from({ length: e.x.series }, () => null))[e.n] = { reps: reps.champ.value.trim(), charge: sansCharge ? '' : charge.champ.value.trim(), fait: true }; sauver(); suivante(e.x.repos); }) }, icone('fait'), 'Série faite'),
       h('div', { class: 'liens' }, h('button', { class: 'discret', disabled: !pos, onclick: () => { pos--; saisir(); } }, 'Précédente'), h('button', { class: 'discret', onclick: () => suivante(0) }, 'Passer'))].filter(Boolean));
   }
   function suivante(repos) {

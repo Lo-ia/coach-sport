@@ -2,5 +2,6 @@
 import { BASE } from './exercices_base.js';
 import { SUITE } from './exercices_suite.js';
 import { FIGURES } from './figures.js';
+import { KINE } from './kine.js';
 
-export const EXERCICES = [...BASE, ...SUITE, ...FIGURES];
+export const EXERCICES = [...BASE, ...SUITE, ...FIGURES, ...KINE];

@@ -7,7 +7,8 @@ import { arreter, etatAppareils, mettreEnCommun, relies } from './appareils.js';
 import { creerLien, dernierDepot, deposer, etatDepot, lienAthlete, verifierJeton } from './relais.js';
 import { aEnvoyer, envoyerListe } from './synchro.js';
 import { bilanTexte, changerAllures, dernierTest, fenetreVma, tableauAllures, testTexte } from './vma.js';
-import { bibliothequeCourse } from './biblio-course.js';
+import { bibliothequeCourse, fenetrePlacer } from './biblio-course.js';
+import { bibliothequeKine } from './kine.js';
 import { demande, lireReponse } from './ia.js';
 import { lien, paquetProgramme, paquetSeances } from './partage.js';
 import { athlete, cle, cleEnvoi, etat, remplacer, sauver, seance, verifierEtat } from './stockage.js';
@@ -148,5 +149,9 @@ export function ecranReglages(rafraichir) {
     carteAppareils(), carteEnvoi(rafraichir),
     h('section', { class: 'carte' }, h('h3', {}, 'Sauvegarde'), h('p', {}, 'Tout est gardé dans ce navigateur. Fais une sauvegarde de temps en temps. La clé Intervals n’est jamais dedans.'), h('div', { class: 'ligne' }, h('button', { onclick: () => telecharger(`appli-sport-${aujourdhui()}.json`, JSON.stringify(etat), 'application/json') }, 'Enregistrer une sauvegarde'), h('button', { onclick: () => fichier.click() }, 'Restaurer'), fichier)));
 }
-export const ecranBibliotheque = (rafraichir) => { const a = courant(); return bibliotheque(null, () => h('div', {}, etat.coach.athletes.length > 1 && h('div', { class: 'ligne' }, h('select', { 'aria-label': 'Athlète', onchange: (e) => { etat.coach.choisi = e.target.value; sauver(); rafraichir(); } }, etat.coach.athletes.map((x) => h('option', { value: x.id, selected: x.id === a.id }, x.nom)))), bibliothequeCourse({ a, fini: (s) => { agendaVue.jour = s.date; aller('/coach/agenda'); } }))); };
+export const ecranBibliotheque = (rafraichir) => {
+  const a = courant(), fini = (s) => { agendaVue.jour = s.date; aller('/coach/agenda'); };
+  const pour = (contenu) => h('div', {}, etat.coach.athletes.length > 1 && h('div', { class: 'ligne' }, h('select', { 'aria-label': 'Athlète', onchange: (e) => { etat.coach.choisi = e.target.value; sauver(); rafraichir(); } }, etat.coach.athletes.map((x) => h('option', { value: x.id, selected: x.id === a.id }, x.nom)))), contenu);
+  return bibliotheque(null, { kine: () => pour(bibliothequeKine({ ajouter: (q) => fenetrePlacer(a, q, '', fini) })), course: () => pour(bibliothequeCourse({ a, fini })) });
+};
 export function ecranSeance(i, rafraichir) { return editer(i) ? ecranEditeur((date) => { if (date) agendaVue.jour = date; aller('/coach/agenda'); }) : h('p', { class: 'vide' }, 'Séance introuvable.'); }

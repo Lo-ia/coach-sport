@@ -9,13 +9,15 @@ import { aujourdhui, dureeTexte, h, id, jourTexte } from './outils.js';
 const remplissable = (s) => s.sport === 'course' && !s.retour?.fait;
 // Ajoute la séance, ou remplace une course prévue : même place dans l'agenda, même séance chez Intervals.
 export function placer(a, contenu, date, heure, ancienne) {
-  const { titre, note, prioritaire, blocs } = contenu, neuf = { titre, note, prioritaire, blocs: structuredClone(blocs), date, heure };
-  if (ancienne) Object.assign(ancienne, neuf); else etat.coach.seances.push({ id: id(), sport: 'course', athlete: a.id, ...neuf });
+  const { sport = 'course', titre, note, prioritaire, blocs } = contenu, neuf = { titre, note, prioritaire, blocs: structuredClone(blocs), date, heure };
+  if (ancienne) Object.assign(ancienne, neuf); else etat.coach.seances.push({ id: id(), sport, athlete: a.id, ...neuf });
   sauver(); return ancienne || etat.coach.seances.at(-1);
 }
-function fenetrePlacer(a, contenu, date, fini) {
-  const jour = h('input', { type: 'date', value: date, onchange: () => voir() }), prevues = () => etat.coach.seances.filter((s) => s.athlete === a.id && s.date === jour.value && remplissable(s));
-  const heure = h('input', { type: 'time', value: etat.coach.seances.find((s) => s.athlete === a.id && s.date === date && remplissable(s))?.heure || '' }), choix = h('div', { class: 'grands' });
+// Une séance de kiné (sport « muscu ») s'ajoute toujours en plus : elle ne remplace pas une course.
+export function fenetrePlacer(a, contenu, date, fini) {
+  const enPlus = contenu.sport === 'muscu', remplacable = (s) => !enPlus && remplissable(s); date ||= agendaVue.jour > aujourdhui() ? agendaVue.jour : aujourdhui();
+  const jour = h('input', { type: 'date', value: date, onchange: () => voir() }), prevues = () => etat.coach.seances.filter((s) => s.athlete === a.id && s.date === jour.value && remplacable(s));
+  const heure = h('input', { type: 'time', value: etat.coach.seances.find((s) => s.athlete === a.id && s.date === date && remplacable(s))?.heure || '' }), choix = h('div', { class: 'grands' });
   const poser = (ancienne) => essayer(() => { if (!jour.value) throw new Error('Choisis une date.'); const s = placer(a, contenu, jour.value, heure.value, ancienne); f.fermer(); message(`${contenu.titre} : ${jourTexte(s.date)}.`); fini?.(s); });
   const voir = () => { const l = prevues(); choix.replaceChildren(...l.map((s) => h('button', { class: 'principal', onclick: poser(s) }, `Remplacer « ${s.titre} »`)), h('button', { class: l.length ? '' : 'principal', onclick: poser() }, l.length ? 'Ajouter en plus' : 'Ajouter')); };
   const f = fenetre(contenu.titre, [h('div', { class: 'deuxchamps' }, h('label', { class: 'champ' }, h('span', {}, 'Jour'), jour), h('label', { class: 'champ' }, h('span', {}, 'Heure (facultatif)'), heure)), choix]); voir();
@@ -31,7 +33,7 @@ function ouvrirSeance(x, type, { a, allures, choisir, date, fini }) {
       h('div', { class: 'dosage' }, pas('series', 'Séries', String), pas('fois', 'Répétitions', String), pas('pause', 'Pause entre les séries', (v) => mesureTexte({ mesure: 'temps', valeur: v })), pas('duree', blocs.some((b) => b.etapes.length > 1) ? 'Première partie' : 'Durée', (v) => mesureTexte({ mesure: x.blocs()[0].etapes[0].mesure, valeur: v })), h('p', {}, `${dureeTexte(t.s)} en tout, environ ${distanceTexte(t.m)}`)),
       h('p', {}, x.note), derouleCourse(s, allures),
       type.src.length > 0 && h('details', { class: 'consigne' }, h('summary', {}, 'Pourquoi ça marche'), type.src.map((q) => h('p', {}, h('a', { href: q.url, target: '_blank', rel: 'noopener' }, q.ref), ` : ${q.appui}.`)), h('p', {}, h('small', {}, 'Le nombre de répétitions et les récupérations sont des repères d’entraîneurs.'))),
-      (choisir || a) && h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => { f.fermer(); if (choisir) choisir(contenu()); else fenetrePlacer(a, contenu(), date || (agendaVue.jour > aujourdhui() ? agendaVue.jour : aujourdhui()), fini); } }, choisir ? 'Choisir cette séance' : 'Ajouter à l’agenda')));
+      (choisir || a) && h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => { f.fermer(); if (choisir) choisir(contenu()); else fenetrePlacer(a, contenu(), date, fini); } }, choisir ? 'Choisir cette séance' : 'Ajouter à l’agenda')));
   }
   dessiner();
 }
