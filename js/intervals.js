@@ -12,6 +12,12 @@ export function evenement(s, allures) {
 export const empreinte = (s, allures) => { const { start_date_local, name, description } = evenement(s, allures), t = [start_date_local, name, description].join('|'); let a = 5381; for (let i = 0; i < t.length; i++) a = ((a * 33) ^ t.charCodeAt(i)) >>> 0; return a.toString(36); };
 export function etatEnvoi(s, allures, compte) { if (s.sport !== 'course') return 'appli'; if (!s.intervals || (compte && s.intervals.athlete !== compte)) return 'a_envoyer'; try { return empreinte(s, allures) === s.intervals.empreinte ? 'envoyee' : 'modifiee'; } catch { return 'modifiee'; } }
 
+// Courses du même jour qui ne viennent pas de l'appli.
+const dAilleurs = (l, date) => l.filter((x) => !String(x.external_id || '').startsWith('appli-') && x.category === 'WORKOUT' && (!x.type || x.type === 'Run') && String(x.start_date_local || '').startsWith(date));
+// « S2 · VO2max 5x1000m » et « VO2max » : même séance. On compare le premier mot, sans accent ni numéro de semaine.
+const premierMot = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/^s\d+\s*[^\p{L}\d]+\s*/u, '').match(/[a-z][a-z0-9]{2,}|\d+/)?.[0] || '';
+export const memeNom = (a, b) => premierMot(a) !== '' && premierMot(a) === premierMot(b);
+
 export class Intervals {
   constructor(cle, chercher = (...a) => fetch(...a)) { if (!/^[\x21-\x7e]+$/.test(cle)) throw new Error('Cette clé contient des caractères inattendus : recopie-la depuis Intervals.'); this.auth = 'Basic ' + btoa('API_KEY:' + cle); this.chercher = chercher; }
   async demander(chemin, methode = 'GET', corps) {
@@ -22,10 +28,15 @@ export class Intervals {
   athletes() { return this.demander('/athletes'); }
   prevues(athlete, du, au) { return this.demander(`/athlete/${encodeURIComponent(athlete)}/events?oldest=${du}&newest=${au}`); }
   // Séance déjà envoyée : on modifie la même. Si l'appli ne le sait plus (connexion coupée pendant l'envoi, sauvegarde ancienne), on la retrouve par son external_id. Disparue chez Intervals : on la recrée. Rien n'est jamais supprimé.
-  async envoyer(athlete, s, allures) {
+  // Séance du même jour saisie à la main chez Intervals : même nom, on la reprend ; autre nom, on renvoie { conflit } et rien n'est écrit tant que la personne n'a pas choisi (remplacer ou ajouter).
+  async envoyer(athlete, s, allures, { prevues, remplacer, ajouter } = {}) {
     const e = evenement(s, allures), racine = `/athlete/${encodeURIComponent(athlete)}/events`; let r;
     if (s.intervals?.id && s.intervals.athlete === athlete) { try { r = await this.demander(`${racine}/${s.intervals.id}`, 'PUT', e); } catch (x) { if (x.statut !== 404) throw x; } }
-    if (!r) { const jumelle = (await this.prevues(athlete, s.date, s.date)).find?.((x) => x.external_id === e.external_id); r = jumelle ? await this.demander(`${racine}/${jumelle.id}`, 'PUT', e) : await this.demander(racine, 'POST', e); }
+    if (!r) {
+      const l = [prevues || (await this.prevues(athlete, s.date, s.date))].flat().filter((x) => x?.id), a = remplacer ? { id: remplacer } : l.find((x) => x.external_id === e.external_id) || (!ajouter && dAilleurs(l, s.date).find((x) => !x.external_id && memeNom(x.name, s.titre)));
+      if (!a && !ajouter) { const conflit = dAilleurs(l, s.date); if (conflit.length) return { conflit }; }
+      r = a ? await this.demander(`${racine}/${a.id}`, 'PUT', e) : await this.demander(racine, 'POST', e); if (prevues) { const i = prevues.findIndex((x) => x.id === (a?.id ?? r.id)), vu = { ...e, id: r.id }; if (i < 0) prevues.push(vu); else prevues[i] = vu; }
+    }
     return { id: r.id, athlete, empreinte: empreinte(s, allures), le: new Date().toISOString() };
   }
 }

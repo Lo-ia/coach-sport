@@ -1,33 +1,63 @@
 // Séances de course : zones d'allure, durée estimée, et texte au format Intervals.icu.
-// Une étape = { mesure: 'temps' (s) | 'distance' (m), valeur, cible, lap }. Une cible = { genre: 'zone', zone } | { genre: 'allure', min, max } | { genre: 'fc', zone } | { genre: 'libre' }.
+// Une étape = { mesure: 'temps' (s) | 'distance' (m), valeur, cible, lap }. Une cible = { genre: 'zone', zone } | { genre: 'allure', min, max } | { genre: 'fc', zone } | { genre: 'effort', niveau } | { genre: 'libre' }.
+// Une cible en zone peut porter { min, max } : séance passée, figée aux allures du moment.
 import { deux } from './outils.js';
 
+// Du plus lent au plus rapide.
 export const ZONES = {
-  E: { nom: 'Facile', aide: 'footings, sortie longue' }, A10: { nom: 'Allure 10 km', aide: 'séances spécifiques' }, T: { nom: 'Seuil', aide: 'blocs longs' },
-  A5: { nom: 'Allure 5 km', aide: 'test' }, I: { nom: 'VO2max', aide: '800 à 1600 m' }, R: { nom: 'Répétitions', aide: '200 à 300 m' },
+  E: { nom: 'Facile', aide: 'footings, sortie longue' }, M: { nom: 'Allure marathon', aide: 'endurance active' }, S: { nom: 'Allure semi', aide: 'blocs longs' }, T: { nom: 'Seuil', aide: '5 à 20 min' }, A10: { nom: 'Allure 10 km', aide: '1000 à 3000 m' },
+  A5: { nom: 'Allure 5 km', aide: '800 à 1600 m' }, I: { nom: 'VO2max', aide: '3 à 5 min' }, V: { nom: 'VMA', aide: '30 s à 2 min' }, R: { nom: 'Vitesse', aide: '200 à 300 m' },
 };
 export const MARGE = { vite: 4, lent: 3 };   // fourchette affichée autour d'une allure : −4 / +3 s/km (usage d'entraîneur)
 
 export const allureTexte = (s) => { s = Math.round(s); return `${Math.floor(s / 60)}:${deux(s % 60)}`; };
 export function lireAllure(t) { const m = /^\s*(\d{1,2})\s*[:'hm]\s*(\d{2})\s*$/.exec(t || ''); if (!m || +m[2] > 59) return null; const s = +m[1] * 60 + +m[2]; return s >= 120 && s <= 900 ? s : null; }
-export function lireChrono(t) { const p = String(t || '').trim().split(':').map(Number); if (p.length < 2 || p.length > 3 || p.some((x) => !Number.isFinite(x) || x < 0)) return null; return p.reduce((a, x) => a * 60 + x, 0); }
+export function lireChrono(t) { const p = String(t || '').trim().split(':').map(Number); if (p.length < 2 || p.length > 3 || p.some((x, i) => !Number.isFinite(x) || x < 0 || (i && x > 59))) return null; return p.reduce((a, x) => a * 60 + x, 0); }
 
-// Allures d'après un 5 km : formules de Daniels (modèle, pas une mesure), réglées sur le tableau du plan 10 km (§ 2).
+// ---------- D'un test à la VMA, puis à toutes les allures ----------
+// Formules de Daniels et Gilbert (modèle, pas une mesure). VMA = vitesse tenue 6 minutes à fond : durée moyenne tenue à cette vitesse (Billat et Koralsztein, 1996).
 const vo2 = (v) => -4.6 + 0.182258 * v + 0.000104 * v * v;
 const part = (t) => 0.8 + 0.1894393 * Math.exp(-0.012778 * t) + 0.2989558 * Math.exp(-0.1932605 * t);
 const vitesse = (o) => (-0.182258 + Math.sqrt(0.182258 ** 2 + 4 * 0.000104 * (o + 4.6))) / (2 * 0.000104);
-export function alluresDepuis5km(sec) {
-  const min = sec / 60, vdot = vo2(5000 / min) / part(min), auKm = (o) => 60000 / vitesse(o);
-  let a = min * 1.9, b = min * 2.4;
-  for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (vo2(10000 / m) / part(m) > vdot) a = m; else b = m; }
-  const I = auKm(0.99 * vdot);
-  return { E: [Math.round(auKm(0.64 * vdot)), Math.round(auKm(0.58 * vdot))], A10: Math.round(a * 6), T: Math.round(auKm(0.87 * vdot)), A5: Math.round(sec / 5), I: Math.round(I), R: Math.round(I - 18), vdot: Math.round(vdot * 10) / 10 };
+export function alluresDepuis(m, sec) {
+  const min = sec / 60, vdot = vo2(m / min) / part(min), auKm = (o) => 60000 / vitesse(o), arrondi = Math.round;
+  const course = (d) => { let a = d / 600, b = d / 60; for (let i = 0; i < 50; i++) { const x = (a + b) / 2; if (vo2(d / x) / part(x) > vdot) a = x; else b = x; } return (a * 60000) / d; };   // allure prévue sur une distance
+  const V = auKm(vdot * part(6));
+  return { E: [arrondi(auKm(0.64 * vdot)), arrondi(auKm(0.58 * vdot))], M: arrondi(course(42195)), S: arrondi(course(21097.5)), T: arrondi(auKm(0.87 * vdot)), A10: arrondi(course(10000)), A5: arrondi(course(5000)), I: arrondi(auKm(0.99 * vdot)), V: arrondi(V * 10) / 10, R: arrondi(V / 1.03) };
 }
+export const kmh = (allure) => (3600 / allure).toFixed(1).replace('.', ',');
+export const vmaTexte = (allures) => (allures?.V ? `${kmh(allures.V)} km/h` : '');
+// Un test valable, ou une erreur en clair. En dehors de ces bornes le modèle ne veut plus rien dire.
+export function verifierTest(m, s) {
+  if (!m || m < 800 || m > 42195) throw new Error('Distance attendue entre 800 m et 42 km.');
+  if (!s || s < 180 || s > 18000) throw new Error('Temps attendu entre 3 minutes et 5 heures.');
+  const v = 3600 / alluresDepuis(m, s).V; if (v < 8 || v > 25) throw new Error(`Cela donnerait une VMA de ${v.toFixed(1).replace('.', ',')} km/h : vérifie la distance et le temps.`);
+  return { m: Math.round(m), s: Math.round(s) };
+}
+// « 6 km », « 1300 m », « 6 » (km), « 1300 » (m).
+export function lireDistance(t) { const x = /^\s*(\d+(?:[.,]\d+)?)\s*(km|m)?\s*$/i.exec(t || ''); if (!x) return null; const n = +x[1].replace(',', '.'); return Math.round((x[2] ? x[2].toLowerCase() === 'km' : n <= 100) ? n * 1000 : n); }
+// « 21:24 », « 1:23:45 », « 4 » ou « 4 min », ou une allure : « 3:34/km ».
+export function lireTemps(t, m) {
+  const q = String(t || '').trim().toLowerCase().replace(/['’′]/g, ':').replace(/\s+/g, ''), auKm = /^(\d{1,2}):?(\d{2}):?\/?(?:au)?km$/.exec(q); if (auKm) return m ? Math.round(((+auKm[1] * 60 + +auKm[2]) * m) / 1000) : null;
+  const h = /^(\d)h(\d{2})(?::?(\d{2}))?(?:min|m)?$/.exec(q); if (h) return +h[1] * 3600 + +h[2] * 60 + +(h[3] || 0);
+  const n = /^(\d{1,3})(?:min|mn|m)?(\d{2})?s?$/.exec(q); if (n && (n[2] === undefined || /m/.test(q))) return +n[1] * 60 + +(n[2] || 0);
+  return lireChrono(q);
+}
+// Zones absentes (fiche ou lien d'avant la VMA) : calculées depuis le dernier test, sinon depuis l'allure 5 km. Ce qui a été réglé à la main ne bouge pas.
+export function completer(allures, test) {
+  if (!Object.keys(allures).length || Object.keys(ZONES).every((z) => allures[z])) return allures;
+  const base = test ? alluresDepuis(test.m, test.s) : allures.A5 ? alluresDepuis(5000, allures.A5 * 5) : {}, o = {};
+  for (const z of Object.keys(ZONES)) if (allures[z] || base[z]) o[z] = allures[z] || base[z]; return o;
+}
+// Une séance passée garde les allures du jour où elle a été courue ; recopiée, elle suit de nouveau la VMA.
+export const geler = (blocs, allures) => blocs.map((b) => ({ ...b, etapes: b.etapes.map((e) => { const f = e.cible?.genre === 'zone' && !e.cible.min && fourchette(e.cible, allures); return f ? { ...e, cible: { ...e.cible, min: Math.round(f[0]), max: Math.round(f[1]) } } : e; }) }));
+export const degeler = (blocs) => blocs.map((b) => ({ ...b, etapes: b.etapes.map((e) => (e.cible?.genre === 'zone' ? { ...e, cible: { genre: 'zone', zone: e.cible.zone } } : e)) }));
 
 // Fourchette [rapide, lent] en s/km d'une cible, ou null sans allure.
 export function fourchette(cible, allures) {
   if (cible?.genre === 'allure') return [cible.min, cible.max ?? cible.min];
   if (cible?.genre !== 'zone') return null;
+  if (cible.min) return [cible.min, cible.max];
   const a = allures?.[cible.zone]; if (!a) return null;
   return Array.isArray(a) ? a : [a - MARGE.vite, a + MARGE.lent];
 }
@@ -44,20 +74,31 @@ export function cibleTexte(cible, allures) {
   const f = fourchette(cible, allures), nom = cible?.genre === 'zone' ? ZONES[cible.zone].nom : '';
   if (f) return `${nom ? nom + ' · ' : ''}${f[0] === f[1] ? allureTexte(f[0]) : `${allureTexte(f[0])} à ${allureTexte(f[1])}`}/km`;
   if (cible?.genre === 'zone') return `${nom} (allure à renseigner)`;
-  return cible?.genre === 'fc' ? `Cardio zone ${cible.zone}` : 'Libre';
+  return cible?.genre === 'fc' ? `Cardio zone ${cible.zone}` : cible?.genre === 'effort' ? `Effort ${cible.niveau}/10` : 'Libre';
 }
+// Temps à lire sur sa montre pour une répétition courte : « 1:16 à 1:19 ». Vide au-delà de 1000 m ou sans allure.
+export function repereTexte(e, allures) { const f = e.mesure === 'distance' && e.valeur <= 1000 && fourchette(e.cible, allures); if (!f) return ''; const [a, b] = f.map((x) => { const s = (x * e.valeur) / 1000; return s < 60 ? `${Math.round(s)} s` : allureTexte(s); }); return a === b ? a : `${a} à ${b}`; }
 
-// L'essentiel d'une séance en une ligne : { gros: '4 × 2000 m', allure: '3:38 à 3:45/km', recup: '2 min' }.
+// L'essentiel d'une séance en une ligne : { gros: '4 × 2000 m', allure: '3:38 à 3:45/km', recup: '2 min', tour: '1:16 à 1:19' }.
+const vise = (e) => ['zone', 'allure', 'effort'].includes(e.cible?.genre);
 export function essentiel(s, allures) {
-  const vise = (e) => e.cible?.genre === 'zone' || e.cible?.genre === 'allure', duree = (b) => total({ blocs: [{ ...b, etapes: b.etapes.filter(vise) }] }, allures).s, l = s.blocs.filter((b) => b.etapes.some(vise));
+  const duree = (b) => total({ blocs: [{ ...b, etapes: b.etapes.filter(vise) }] }, allures).s, cle = (b) => JSON.stringify([b.fois, b.etapes]), l = s.blocs.filter((b) => b.etapes.some(vise));
   if (!l.length) return { gros: distanceTexte(total(s, allures).m), allure: '', recup: '' };
-  const b = l.reduce((x, y) => (duree(y) > duree(x) ? y : x)), e = b.etapes.find(vise), autre = b.etapes.find((x) => !vise(x)), n = l.filter((x) => JSON.stringify([x.fois, x.etapes]) === JSON.stringify([b.fois, b.etapes])).length, f = fourchette(e.cible, allures);
-  const mesure = e.mesure === 'distance' && e.valeur >= 5000 ? `${e.valeur / 1000} km`.replace('.', ',') : mesureTexte(e);
-  return { gros: `${n > 1 ? n + ' × ' : ''}${b.fois > 1 ? b.fois + ' × ' : ''}${mesure}`, allure: f ? `${f[0] === f[1] ? allureTexte(f[0]) : `${allureTexte(f[0])} à ${allureTexte(f[1])}`}/km` : '', recup: autre && b.fois > 1 ? mesureTexte(autre) : '' };
+  const b = l.reduce((x, y) => (duree(y) > duree(x) ? y : x)), actives = b.etapes.filter((e) => vise(e) && !(b.etapes.length > 1 && e.cible.zone === 'E')), e = actives[0] || b.etapes.find(vise), autre = b.etapes.find((x, i) => i > b.etapes.indexOf(e) && (!vise(x) || (x !== e && x.cible.zone === 'E'))), n = l.filter((x) => cle(x) === cle(b)).length, f = fourchette(e.cible, allures);
+  // Pyramide ou échelle : « 1-2-3-2-1 min ». Sinon une seule mesure.
+  // Accélération en continu, ou fartlek de plusieurs formats : le temps total de travail parle mieux.
+  const long = actives.length > 1 && b.fois === 1 && !autre && actives.every((x) => x.mesure === 'temps') ? actives.reduce((t, x) => t + x.valeur, 0) : e.cible.genre === 'effort' && new Set(l.map(cle)).size > 2 ? l.reduce((t, x) => t + total({ blocs: [x] }, allures).s, 0) : 0;
+  const suite = !long && actives.length > 1 && new Set(actives.map((x) => x.mesure)).size === 1 && (e.mesure === 'distance' ? ['m', 1] : actives.every((x) => x.valeur % 60 === 0) ? ['min', 60] : ['s', 1]);
+  const mesure = suite ? `${actives.map((x) => x.valeur / suite[1]).join('-')} ${suite[0]}` : e.mesure === 'distance' && e.valeur >= 5000 ? `${e.valeur / 1000} km`.replace('.', ',') : mesureTexte(e);
+  const meme = actives.every((x) => JSON.stringify(x.cible) === JSON.stringify(e.cible)), bornes = !meme && actives.map((x) => fourchette(x.cible, allures)), dit = (g) => (g[0] === g[1] ? allureTexte(g[0]) : `${allureTexte(g[0])} à ${allureTexte(g[1])}`);
+  const allure = !meme ? (bornes.every(Boolean) ? `${dit([Math.min(...bornes.map((x) => x[0])), Math.max(...bornes.map((x) => x[1]))])}/km` : '') : f ? `${dit(f)}/km` : e.cible.genre === 'effort' ? `effort ${e.cible.niveau} sur 10` : '';
+  if (long) return { gros: `${Math.round(long / 60)} min`, allure, recup: '' };
+  return { gros: `${n > 1 ? n + ' × ' : ''}${b.fois > 1 ? b.fois + ' × ' : ''}${mesure}`, allure, recup: autre && (b.fois > 1 || suite) ? mesureTexte(autre) : '', tour: (!suite && b.fois > 1 && repereTexte(e, allures)) || undefined };
 }
-// Profil de la séance, étape par étape : { s: durée, force: 0 à 1 }, pour le petit graphique.
+// Profil de la séance, étape par étape : { s: durée, force: 0 à 1, par rapport à la VMA de l'athlète }, pour le petit graphique.
 export function profil(s, allures) {
-  return s.blocs.flatMap((b) => Array.from({ length: b.fois || 1 }, () => b.etapes.map((e) => { const f = fourchette(e.cible, allures), r = rythme(e, allures); return { s: e.mesure === 'temps' ? e.valeur : (e.valeur * r) / 1000, force: f ? Math.min(1, Math.max(0.3, 1 - ((f[0] + f[1]) / 2 - 190) / 190)) : e.cible?.genre === 'fc' && e.cible.zone === 1 ? 0.14 : 0.28 }; }))).flat();
+  const vma = allures?.V || (allures?.A5 ? allures.A5 * 0.92 : 195);
+  return s.blocs.flatMap((b) => Array.from({ length: b.fois || 1 }, () => b.etapes.map((e) => { const f = fourchette(e.cible, allures), r = rythme(e, allures); return { s: e.mesure === 'temps' ? e.valeur : (e.valeur * r) / 1000, force: f ? Math.min(e.cible.zone === 'E' ? 0.38 : 1, Math.max(0.3, 1 - 1.1 * ((f[0] + f[1]) / 2 / vma - 1))) : e.cible?.genre === 'zone' ? (e.cible.zone === 'E' ? 0.35 : 0.7 + 0.035 * Object.keys(ZONES).indexOf(e.cible.zone)) : e.cible?.genre === 'effort' ? e.cible.niveau / 10 : e.cible?.genre === 'fc' && e.cible.zone === 1 ? 0.14 : 0.28 }; }))).flat();
 }
 
 // ---------- Texte Intervals.icu ----------
@@ -71,18 +112,7 @@ function etapeIntervals(e, allures) {
 const titreBloc = (n) => (n || 'Bloc').replace(/\d+\s*[x×]\s*/gi, '').replace(/[\r\n]+/g, ' ').replace(/^[\s\-–—]+/, '').trim() || 'Bloc';   // un « 3x » dans le nom serait lu comme des répétitions
 export const texteIntervals = (seance, allures) => seance.blocs.map((b) => [`${titreBloc(b.nom)} ${b.fois || 1}x`, ...b.etapes.map((e) => etapeIntervals(e, allures))].join('\n')).join('\n\n');
 
-// ---------- Modèles (structure du plan 10 km : échauffement 15 min, 4 foulées, bloc, retour 8 min) ----------
-export const zone = (z) => ({ genre: 'zone', zone: z }), fc = (z) => ({ genre: 'fc', zone: z });
+// ---------- Écrire une étape ----------
+export const zone = (z) => ({ genre: 'zone', zone: z }), fc = (z) => ({ genre: 'fc', zone: z }), effort = (n) => ({ genre: 'effort', niveau: n });
 export const temps = (s, cible = { genre: 'libre' }, lap = false) => ({ mesure: 'temps', valeur: s, cible, lap });
 export const metres = (m, cible = { genre: 'libre' }, lap = false) => ({ mesure: 'distance', valeur: m, cible, lap });
-const autour = (nom, fois, ...etapes) => [
-  { nom: 'Échauffement', fois: 1, etapes: [temps(900, fc(2), true)] }, { nom: 'Foulées', fois: 4, etapes: [temps(20, zone('R')), temps(40, fc(1))] },
-  { nom, fois, etapes }, { nom: 'Retour au calme', fois: 1, etapes: [temps(480, fc(2), true)] }];
-export const MODELES_COURSE = [
-  { cle: 'footing', titre: 'Footing 30 min', blocs: () => [{ nom: 'Footing', fois: 1, etapes: [temps(1800, zone('E'))] }] },
-  { cle: 'longue', titre: 'Sortie longue 60 min', prioritaire: true, blocs: () => [{ nom: 'Sortie longue', fois: 1, etapes: [temps(3600, zone('E'))] }] },
-  { cle: 'seuil', titre: 'Seuil 3 × 1600 m', prioritaire: true, blocs: () => autour('Seuil', 3, metres(1600, zone('T')), temps(90, fc(1))) },
-  { cle: 'vo2', titre: 'VO2max 5 × 800 m', prioritaire: true, blocs: () => autour('VO2max', 5, metres(800, zone('I')), temps(120, fc(1))) },
-  { cle: 'a10', titre: 'Allure 10 km 4 × 2000 m', prioritaire: true, blocs: () => autour('Allure 10 km', 4, metres(2000, zone('A10')), temps(120, fc(1))) },
-  { cle: 'test5', titre: 'Test 5 km', prioritaire: true, blocs: () => autour('Test 5 km', 1, metres(5000, zone('A5'))) },
-];

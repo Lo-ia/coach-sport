@@ -3,13 +3,14 @@ import * as coach from './coach.js';
 import * as moi from './athlete.js';
 import { essayer, fenetre, message } from './commun.js';
 import { icone } from './icones.js';
+import { demarrerSynchro } from './synchro.js';
 import { alerte, charger, etat, sauver, surChangement } from './stockage.js';
 import { h } from './outils.js';
 
 const MENUS = { coach: [['agenda', 'Agenda'], ['athletes', 'Athlètes'], ['exercices', 'Exercices'], ['reglages', 'Réglages']], moi: [['jour', 'Séances'], ['agenda', 'Agenda'], ['exercices', 'Exercices']] };
 const ECRANS = {
-  coach: { agenda: () => coach.ecranAgenda(afficher), athletes: coach.ecranAthletes, athlete: (i) => coach.ecranAthlete(i, afficher), exercices: coach.ecranBibliotheque, reglages: () => coach.ecranReglages(afficher), seance: (i) => coach.ecranSeance(i, afficher) },
-  moi: { jour: () => moi.ecranJour(afficher), agenda: () => moi.ecranAgenda(afficher), exercices: moi.ecranExercices, seance: (i) => moi.ecranSeance(i, afficher), faire: (i) => moi.ecranFaire(i, afficher) },
+  coach: { agenda: () => coach.ecranAgenda(afficher), athletes: coach.ecranAthletes, athlete: (i) => coach.ecranAthlete(i, afficher), exercices: () => coach.ecranBibliotheque(afficher), reglages: () => coach.ecranReglages(afficher), seance: (i) => coach.ecranSeance(i, afficher) },
+  moi: { jour: () => moi.ecranJour(afficher), agenda: () => moi.ecranAgenda(afficher), exercices: moi.ecranExercices, seance: (i) => moi.ecranSeance(i, afficher), faire: (i) => moi.ecranFaire(i, afficher), modifier: moi.ecranModifier },
 };
 const racine = document.getElementById('appli');
 const choisirEspace = (e) => { etat.espace = e; sauver(); location.hash = e === 'coach' ? '/coach/agenda' : '/moi/jour'; };
@@ -24,7 +25,7 @@ function afficher() {
   const [, espace, nomEcran, i] = location.hash.replace(/^#/, '').split('/');
   if (espace === 'recevoir') { const code = location.hash; history.replaceState(null, '', '#/' + (etat.espace === 'coach' ? 'coach/agenda' : 'moi/jour')); afficher(); essayer(() => moi.recevoir(code, afficher))(); return; }
   if (!MENUS[espace]) { if (etat.espace) location.replace('#/' + (etat.espace === 'coach' ? 'coach/agenda' : 'moi/jour')); else racine.replaceChildren(bienvenue()); return; }
-  const ecran = Object.hasOwn(ECRANS[espace], nomEcran || '') ? nomEcran : MENUS[espace][0][0], actif = { seance: espace === 'coach' ? 'agenda' : 'jour', athlete: 'athletes', faire: 'jour' }[ecran] || ecran, cle = `${espace}/${ecran}/${i || ''}`, defile = cle === dernier ? scrollY : 0;
+  const ecran = Object.hasOwn(ECRANS[espace], nomEcran || '') ? nomEcran : MENUS[espace][0][0], actif = { seance: espace === 'coach' ? 'agenda' : 'jour', athlete: 'athletes', faire: 'jour', modifier: 'jour' }[ecran] || ecran, cle = `${espace}/${ecran}/${i || ''}`, defile = cle === dernier ? scrollY : 0;
   if (cle !== dernier) { moi.quitterEcran(); document.querySelectorAll('dialog[open]').forEach((d) => d.close()); } dernier = cle;
   let contenu; try { contenu = ECRANS[espace][ecran](i); } catch (e) { console.error(e); contenu = h('p', { class: 'vide' }, `Cet écran n’a pas pu s’afficher : ${e.message}`); }
   const plein = ecran === 'faire', change = cle !== affiche, page = plein ? [h('main', { class: 'plein' }, contenu)] : [
@@ -34,9 +35,10 @@ function afficher() {
   scrollTo(0, defile);
 }
 charger(); if (alerte) message(alerte, true);
-addEventListener('hashchange', afficher); surChangement(afficher); afficher();
+addEventListener('hashchange', afficher); surChangement(afficher); afficher(); demarrerSynchro();
+addEventListener('montre-a-jour', () => { if (/^#\/coach\/agenda/.test(location.hash) && !document.querySelector('dialog[open]')) afficher(); });
 // Hors connexion : jamais actif sur le serveur de travail, pour toujours voir les derniers fichiers (sauf ?hors-ligne=1).
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
-  if (!document.querySelector('dialog[open]') && !/\/(faire|coach\/(seance|athlete))\//.test(location.hash)) location.reload();   // nouvelle version reçue : affichée tout de suite, sauf si une saisie est en cours
+  if (!document.querySelector('dialog[open]') && !/\/(faire|modifier|coach\/(seance|athlete))\//.test(location.hash)) location.reload();   // nouvelle version reçue : affichée tout de suite, sauf si une saisie est en cours
 });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || /[?&]hors-ligne=1/.test(location.search))) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Mode hors connexion indisponible', e));

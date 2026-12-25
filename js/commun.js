@@ -3,6 +3,7 @@ import { EXERCICES } from '../3d/exercices.js';
 import { SOURCES } from '../3d/sources.js';
 import { FAMILLES, TYPES, equivalent, exercice } from './muscu.js';
 import { dureeSeance } from './agenda.js';
+import { cibleTexte, essentiel, mesureTexte, profil, repereTexte } from './course.js';
 import { icone } from './icones.js';
 import { PARCOURS, reussies } from './parcours.js';
 import { etat, sauver } from './stockage.js';
@@ -90,7 +91,14 @@ function carteParcours(p, choisir, refaire) {
   return h('button', { class: 'figure', onclick: () => ouvrirParcours(p, choisir, refaire) }, vignette(p.etapes.at(-1).exo), h('span', {}, h('b', {}, p.nom), h('small', {}, n === total ? 'Réussie' : n ? `Étape ${n + 1} sur ${total}` : `${total} étapes`), perso && n > 0 && h('span', { class: 'jauge' }, Array.from({ length: total }, (_, i) => h('i', { class: i < n ? 'fait' : '' })))));
 }
 
-export function bibliotheque(choisir) {
+let rayonVu = 'muscu';
+// course : ce qu'il faut montrer derrière l'onglet « Course ». Sans lui, la bibliothèque sert à choisir un exercice.
+export function bibliotheque(choisir, course) {
+  if (!course) return bibliothequeMuscu(choisir);
+  const corps = h('div'), b = [['muscu', 'Musculation'], ['course', 'Course']].map(([k, n]) => h('button', { onclick: () => montrer(k) }, n)), montrer = (k) => { rayonVu = k; b.forEach((x, i) => { x.classList.toggle('actif', (k === 'course') === !!i); x.setAttribute('aria-pressed', (k === 'course') === !!i); }); corps.replaceChildren(k === 'course' ? course() : bibliothequeMuscu()); };
+  montrer(rayonVu); return h('div', {}, h('div', { class: 'segments larges rayons' }, b), corps);
+}
+function bibliothequeMuscu(choisir) {
   const liste = h('div'), cherche = h('input', { type: 'search', placeholder: 'Chercher', 'aria-label': 'Chercher un exercice', oninput: () => remplir() });
   let f = '', type = ''; const choix = (l, agir) => { const b = l.map(([k, n], i) => h('button', { class: i ? '' : 'actif', 'aria-pressed': !i, onclick: (e) => { b.forEach((x) => { x.classList.toggle('actif', x === e.currentTarget); x.setAttribute('aria-pressed', x === e.currentTarget); }); agir(k); remplir(); } }, n)); return b; };
   const familles = choix([['', 'Tous'], ...Object.entries(FAMILLES), ['figures', 'Figures']], (k) => { f = k; });
@@ -105,6 +113,14 @@ export function bibliotheque(choisir) {
   }
   remplir(); return h('div', {}, h('div', { class: 'filtres' }, h('div', { class: 'segments' }, familles), cherche), types, liste);
 }
+
+// ---------- Une séance de course : dessin, essentiel, déroulé ----------
+export const graphique = (s, allures) => h('div', { class: 'profil', 'aria-hidden': 'true' }, profil(s, allures).map((e) => { const i = h('i'); i.style.flexGrow = Math.max(12, e.s); i.style.height = `${Math.round(e.force * 100)}%`; if (e.force > 0.4) i.className = 'vif'; return i; }));
+export function cleCourse(s, allures) {
+  const e = essentiel(s, allures), petit = [e.tour && `${e.tour} par tour`, e.recup && `récupération ${e.recup}`].filter(Boolean).join(' · ');
+  return h('section', { class: 'cle' }, h('b', { class: e.gros.length > 16 ? 'long' : '' }, e.gros), e.allure && h('span', { class: 'allure' }, e.allure), petit && h('small', {}, petit), graphique(s, allures));
+}
+export const derouleCourse = (s, allures) => h('details', { class: 'consigne' }, h('summary', {}, 'Déroulé'), h('ul', { class: 'deroule' }, s.blocs.map((b) => h('li', {}, h('b', {}, b.fois > 1 ? `${b.nom} · ${b.fois} fois` : b.nom), b.etapes.map((x) => { const r = x.valeur !== 1000 && repereTexte(x, allures); return h('span', {}, `${mesureTexte(x)} · ${cibleTexte(x.cible, allures)}${r ? ` (${r})` : ''}`); })))));
 
 // ---------- Agenda (semaine ou mois) ----------
 export const agendaVue = { mode: 'semaine', jour: aujourdhui() };

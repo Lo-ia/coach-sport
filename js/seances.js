@@ -1,5 +1,5 @@
 // Vérification d'une séance venue de l'extérieur (lien reçu, réponse d'une IA, sauvegarde) : on ne garde que ce qui est attendu, avec des bornes.
-import { ZONES } from './course.js';
+import { ZONES, lireChrono, verifierTest } from './course.js';
 import { exercice } from './muscu.js';
 import { dateValide, heureValide, id } from './outils.js';
 
@@ -9,8 +9,9 @@ const liste = (v, max, quoi) => { if (!Array.isArray(v) || !v.length) throw new 
 
 function cible(c) {
   if (!c || c.genre === 'libre') return { genre: 'libre' };
-  if (c.genre === 'zone') { if (!Object.hasOwn(ZONES, c.zone)) throw new Error(`Zone d'allure inconnue : « ${texte(c.zone, 20)} ».`); return { genre: 'zone', zone: c.zone }; }
+  if (c.genre === 'zone') { if (!Object.hasOwn(ZONES, c.zone)) throw new Error(`Zone d'allure inconnue : « ${texte(c.zone, 20)} ».`); const f = { genre: 'zone', zone: c.zone }; if (c.min) { const a = nombre(c.min, 90, 1200, 'Allure (s/km)'), b = nombre(c.max ?? c.min, 90, 1200, 'Allure (s/km)'); f.min = Math.min(a, b); f.max = Math.max(a, b); } return f; }
   if (c.genre === 'fc') return { genre: 'fc', zone: nombre(c.zone, 1, 7, 'Zone cardio') };
+  if (c.genre === 'effort') return { genre: 'effort', niveau: nombre(c.niveau, 1, 10, 'Effort') };
   if (c.genre === 'allure') { const a = nombre(c.min, 120, 900, 'Allure (s/km)'), b = nombre(c.max ?? c.min, 120, 900, 'Allure (s/km)'); return { genre: 'allure', min: Math.min(a, b), max: Math.max(a, b) }; }
   throw new Error(`Cible inconnue : « ${texte(c.genre, 20)} ».`);
 }
@@ -35,6 +36,12 @@ export function verifierRetour(r) {
   const series = {}; for (const [k, l] of Object.entries(r.series || {}).slice(0, 60)) if (/^\d+\.\d+$/.test(k) && Array.isArray(l)) series[k] = l.slice(0, 20).map((q) => (q ? { reps: texte(q.reps, 12), charge: texte(q.charge, 12), fait: !!q.fait } : null));
   return { fait: !!r.fait, le: texte(r.le, 30), effort: borne(r.effort, 0, 10), douleur: borne(r.douleur, 0, 10), commentaire: texte(r.commentaire, 1000), series, version: r.version === 'salle' || r.version === 'calisthenie' ? r.version : '' };
 }
+const dixieme = (x) => Math.round(x * 10) / 10;
 export function verifierAllures(a) {
-  const o = {}; for (const z of Object.keys(ZONES)) { const v = a?.[z]; if (Array.isArray(v) ? v.length === 2 && v.every((x) => x >= 120 && x <= 900) : v >= 120 && v <= 900) o[z] = Array.isArray(v) ? [Math.min(...v), Math.max(...v)] : Math.round(v); } return o;
+  const o = {}, bon = (x) => x >= 120 && x <= 900; for (const z of Object.keys(ZONES)) { const v = a?.[z]; if (Array.isArray(v) ? v.length === 2 && v.every(bon) : bon(v)) o[z] = Array.isArray(v) ? [Math.min(...v), Math.max(...v)].map(Math.round) : dixieme(v); } return o;
+}
+// Tests de l'athlète, du plus ancien au dernier. Les fiches d'avant la VMA n'avaient qu'un temps sur 5 km.
+export function verifierTests(l, chrono5 = '') {
+  const o = (Array.isArray(l) ? l : []).slice(-30).flatMap((t) => { try { return [{ ...verifierTest(Number(t?.m), Number(t?.s)), le: dateValide(t?.le) ? t.le : '' }]; } catch { return []; } }); if (o.length || !chrono5) return o;
+  try { return [{ ...verifierTest(5000, lireChrono(String(chrono5))), le: '' }]; } catch { return []; }
 }

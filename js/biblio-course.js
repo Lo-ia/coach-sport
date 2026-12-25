@@ -1,0 +1,49 @@
+// Bibliothèque des séances de course : rangée par type, vitesses de l'athlète, ajout à l'agenda.
+import { TYPES_COURSE, ajuster } from './seances-course.js';
+import { distanceTexte, essentiel, total, vmaTexte } from './course.js';
+import { agendaVue, cleCourse, derouleCourse, essayer, fenetre, graphique, message } from './commun.js';
+import { dernierTest, fenetreVma, testTexte } from './vma.js';
+import { etat, sauver } from './stockage.js';
+import { aujourdhui, dureeTexte, h, id, jourTexte } from './outils.js';
+
+const remplissable = (s) => s.sport === 'course' && !s.retour?.fait;
+// Ajoute la séance, ou remplace une course prévue : même place dans l'agenda, même séance chez Intervals.
+export function placer(a, contenu, date, heure, ancienne) {
+  const { titre, note, prioritaire, blocs } = contenu, neuf = { titre, note, prioritaire, blocs: structuredClone(blocs), date, heure };
+  if (ancienne) Object.assign(ancienne, neuf); else etat.coach.seances.push({ id: id(), sport: 'course', athlete: a.id, ...neuf });
+  sauver(); return ancienne || etat.coach.seances.at(-1);
+}
+function fenetrePlacer(a, contenu, date, fini) {
+  const jour = h('input', { type: 'date', value: date, onchange: () => voir() }), prevues = () => etat.coach.seances.filter((s) => s.athlete === a.id && s.date === jour.value && remplissable(s));
+  const heure = h('input', { type: 'time', value: etat.coach.seances.find((s) => s.athlete === a.id && s.date === date && remplissable(s))?.heure || '' }), choix = h('div', { class: 'grands' });
+  const poser = (ancienne) => essayer(() => { if (!jour.value) throw new Error('Choisis une date.'); const s = placer(a, contenu, jour.value, heure.value, ancienne); f.fermer(); message(`${contenu.titre} : ${jourTexte(s.date)}.`); fini?.(s); });
+  const voir = () => { const l = prevues(); choix.replaceChildren(...l.map((s) => h('button', { class: 'principal', onclick: poser(s) }, `Remplacer « ${s.titre} »`)), h('button', { class: l.length ? '' : 'principal', onclick: poser() }, l.length ? 'Ajouter en plus' : 'Ajouter')); };
+  const f = fenetre(contenu.titre, [h('div', { class: 'deuxchamps' }, h('label', { class: 'champ' }, h('span', {}, 'Jour'), jour), h('label', { class: 'champ' }, h('span', {}, 'Heure (facultatif)'), heure)), choix]); voir();
+}
+
+// choisir : on est en train de remplir une séance ; sinon ajout à l'agenda de l'athlète (a), s'il est modifiable ici.
+function ouvrirSeance(x, type, { a, allures, choisir, date, fini }) {
+  let blocs = x.blocs(); const corps = h('div'), f = fenetre(x.titre, corps), contenu = () => ({ titre: x.titre, note: x.note, prioritaire: x.prioritaire, blocs });
+  function dessiner() {
+    const s = { sport: 'course', blocs }, t = total(s, allures), pas = (sens, nom, signe) => { const n = x.type === 'test' ? null : ajuster(blocs, sens); return h('button', { class: 'rond', 'aria-label': nom, disabled: !n, onclick: () => { blocs = n; dessiner(); } }, signe); };
+    corps.replaceChildren(h('p', { class: 'infos' }, x.but), cleCourse(s, allures),
+      h('div', { class: 'dosage' }, pas(-1, 'Un peu moins', '−'), h('span', {}, h('b', {}, dureeTexte(t.s)), h('small', {}, `environ ${distanceTexte(t.m)} en tout`)), pas(1, 'Un peu plus', '+')),
+      h('p', {}, x.note), derouleCourse(s, allures),
+      type.src.length > 0 && h('details', { class: 'consigne' }, h('summary', {}, 'Pourquoi ça marche'), type.src.map((q) => h('p', {}, h('a', { href: q.url, target: '_blank', rel: 'noopener' }, q.ref), ` : ${q.appui}.`)), h('p', {}, h('small', {}, 'Le nombre de répétitions et les récupérations sont des repères d’entraîneurs.'))),
+      (choisir || a) && h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => { f.fermer(); if (choisir) choisir(contenu()); else fenetrePlacer(a, contenu(), date || (agendaVue.jour > aujourdhui() ? agendaVue.jour : aujourdhui()), fini); } }, choisir ? 'Choisir cette séance' : 'Ajouter à l’agenda')));
+  }
+  dessiner();
+}
+let dernierType = '';
+export function bibliothequeCourse({ a = null, allures = a?.allures || {}, choisir, date, fini } = {}) {
+  const racine = h('div'); let type = dernierType;
+  function dessiner() {
+    if (a) allures = a.allures; const t = dernierTest(a), vma = vmaTexte(allures);
+    const tete = a ? h('button', { class: 'mavma', onclick: () => fenetreVma(a, { fini: dessiner }) }, h('span', {}, h('b', {}, vma ? `VMA ${vma}` : 'Calcule ta VMA'), h('small', {}, vma ? (t ? testTexte(t) : 'd’après tes allures') : 'Un chrono récent suffit : tes vitesses s’affichent partout.')), h('span', { class: 'etiq' }, vma ? 'Nouveau test' : 'Commencer')) : !vma && h('p', { class: 'vide' }, 'Les vitesses s’afficheront quand ton coach aura rentré ta VMA.');
+    const boutons = [['', 'Tout'], ...TYPES_COURSE.map((x) => [x.id, x.court])].map(([k, n]) => h('button', { class: k === type ? 'actif' : '', 'aria-pressed': k === type, onclick: () => { type = dernierType = k; const x = racine.querySelector('.types').scrollLeft; dessiner(); racine.querySelector('.types').scrollLeft = x; } }, n));
+    racine.replaceChildren(...[tete, h('div', { class: 'types', role: 'group', 'aria-label': 'Type de séance' }, boutons), ...TYPES_COURSE.filter((x) => !type || x.id === type).map((x) => h('section', { class: 'rayon' }, h('h2', {}, x.nom, h('small', {}, x.seances.length)), h('p', { class: 'infos' }, x.aide), h('div', { class: 'grille' }, x.seances.map((q) => {
+      const s = { sport: 'course', blocs: q.blocs() }, e = essentiel(s, allures); return h('button', { class: 'carte seancetype', onclick: () => ouvrirSeance(q, x, { a, allures, choisir, date, fini }) }, h('b', {}, q.titre), h('small', {}, [...new Set([q.titre.includes(e.gros) ? '' : e.gros, e.allure, dureeTexte(total(s, allures).s)])].filter(Boolean).join(' · ')), graphique(s, allures));
+    }))))].filter(Boolean));
+  }
+  dessiner(); requestAnimationFrame(() => { const r = racine.querySelector('.types'), b = r?.querySelector('.actif'); if (b) r.scrollLeft = b.offsetLeft - r.offsetLeft - 18; }); return racine;
+}
