@@ -1,5 +1,5 @@
 // Mode hors connexion : l'appli entière (3D comprise) est gardée sur l'appareil. VERSION est recalculée par « node outils/qualite/version_appli.js --ecrire ».
-const VERSION = 'c08a6854d375';
+const VERSION = '6de502de7eb3';
 const FICHIERS = [
   './index.html', './style.css', './vignettes.webp', './manifest.webmanifest', './icones/icone-192.png', './icones/icone-512.png',
   './js/agenda.js', './js/appli.js', './js/athlete.js', './js/biblio-course.js', './js/coach.js', './js/commun.js', './js/course.js', './js/editeur.js', './js/guide.js', './js/icones.js', './js/ia.js', './js/intervals.js', './js/muscu.js', './js/outils.js', './js/parcours.js', './js/partage.js', './js/seances-course.js', './js/seances.js', './js/stockage.js', './js/synchro.js', './js/vma.js', './js/vue3d.js',

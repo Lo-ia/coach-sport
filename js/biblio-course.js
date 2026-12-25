@@ -1,6 +1,6 @@
 // Bibliothèque des séances de course : rangée par type, vitesses de l'athlète, ajout à l'agenda.
-import { TYPES_COURSE, ajuster } from './seances-course.js';
-import { distanceTexte, essentiel, total, vmaTexte } from './course.js';
+import { TYPES_COURSE, reglage } from './seances-course.js';
+import { distanceTexte, essentiel, mesureTexte, total, vmaTexte } from './course.js';
 import { agendaVue, cleCourse, derouleCourse, essayer, fenetre, graphique, message } from './commun.js';
 import { dernierTest, fenetreVma, testTexte } from './vma.js';
 import { etat, sauver } from './stockage.js';
@@ -25,9 +25,10 @@ function fenetrePlacer(a, contenu, date, fini) {
 function ouvrirSeance(x, type, { a, allures, choisir, date, fini }) {
   let blocs = x.blocs(); const corps = h('div'), f = fenetre(x.titre, corps), contenu = () => ({ titre: x.titre, note: x.note, prioritaire: x.prioritaire, blocs });
   function dessiner() {
-    const s = { sport: 'course', blocs }, t = total(s, allures), pas = (sens, nom, signe) => { const n = x.type === 'test' ? null : ajuster(blocs, sens); return h('button', { class: 'rond', 'aria-label': nom, disabled: !n, onclick: () => { blocs = n; dessiner(); } }, signe); };
+    const s = { sport: 'course', blocs }, t = total(s, allures);
+    const pas = (quoi, nom, dire) => { const r = x.type !== 'test' && reglage(blocs, quoi); if (!r) return null; const bouton = (sens, signe, mot) => { const n = reglage(blocs, quoi, sens).blocs; return h('button', { class: 'rond', 'aria-label': `${nom} : ${mot}`, disabled: !n, onclick: () => { blocs = n; dessiner(); } }, signe); }; return h('div', {}, h('span', {}, nom), bouton(-1, '−', 'moins'), h('b', {}, dire(r.valeur)), bouton(1, '+', 'plus')); };
     corps.replaceChildren(h('p', { class: 'infos' }, x.but), cleCourse(s, allures),
-      h('div', { class: 'dosage' }, pas(-1, 'Un peu moins', '−'), h('span', {}, h('b', {}, dureeTexte(t.s)), h('small', {}, `environ ${distanceTexte(t.m)} en tout`)), pas(1, 'Un peu plus', '+')),
+      h('div', { class: 'dosage' }, pas('series', 'Séries', String), pas('fois', 'Répétitions', String), pas('pause', 'Pause entre les séries', (v) => mesureTexte({ mesure: 'temps', valeur: v })), pas('duree', 'Durée', (v) => mesureTexte({ mesure: x.blocs()[0].etapes[0].mesure, valeur: v })), h('p', {}, `${dureeTexte(t.s)} en tout, environ ${distanceTexte(t.m)}`)),
       h('p', {}, x.note), derouleCourse(s, allures),
       type.src.length > 0 && h('details', { class: 'consigne' }, h('summary', {}, 'Pourquoi ça marche'), type.src.map((q) => h('p', {}, h('a', { href: q.url, target: '_blank', rel: 'noopener' }, q.ref), ` : ${q.appui}.`)), h('p', {}, h('small', {}, 'Le nombre de répétitions et les récupérations sont des repères d’entraîneurs.'))),
       (choisir || a) && h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => { f.fermer(); if (choisir) choisir(contenu()); else fenetrePlacer(a, contenu(), date || (agendaVue.jour > aujourdhui() ? agendaVue.jour : aujourdhui()), fini); } }, choisir ? 'Choisir cette séance' : 'Ajouter à l’agenda')));

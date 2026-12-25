@@ -6,7 +6,7 @@ const doi = (d) => 'https://doi.org/' + d, MIN = 60;
 const bloc = (nom, fois, ...etapes) => ({ nom, fois, etapes }), lent = (s) => temps(s, fc(1)), doux = (s) => temps(s, zone('E'));
 const autour = (...blocs) => [bloc('Échauffement', 1, temps(15 * MIN, fc(2), true)), ...blocs, bloc('Retour au calme', 1, temps(8 * MIN, fc(2), true))];
 const repete = (nom, fois, etape, repos) => autour(bloc(nom, fois, etape, lent(repos)));
-const series = (nom, n, fois, etape, repos, entre) => autour(...Array.from({ length: n }, (_, i) => [...(i ? [bloc('Pause', 1, lent(entre))] : []), bloc(nom, fois, etape, lent(repos))]).flat());
+const series = (nom, n, fois, etape, repos, entre) => autour({ ...bloc(nom, fois, etape, lent(repos)), series: n, pause: entre });
 const suite = (nom, minutes, cible, repos) => autour(bloc(nom, 1, ...minutes.flatMap((m, i) => [temps(m * MIN, cible), ...(i < minutes.length - 1 ? [lent(repos)] : [])])));
 const s = (cle, titre, but, note, blocs) => ({ cle, titre, but, note, blocs: () => blocs() });
 
@@ -67,7 +67,7 @@ export const TYPES_COURSE = [
     s('vma-200', '200 m', 'Du rythme et une belle foulée.', 'Reste relâché, jamais au sprint.', () => series('200 m', 2, 8, metres(200, zone('V')), 40, 3 * MIN)),
     s('vma-300', '300 m', 'Entre vitesse et souffle.', 'Mêmes temps du premier au dernier.', () => series('300 m', 2, 6, metres(300, zone('V')), MIN, 3 * MIN)),
     s('vma-400', '400 m', 'La séance de piste classique.', 'Les trois premiers doivent te sembler faciles.', () => repete('400 m', 10, metres(400, zone('V')), 75)),
-    s('vma-pyramide', 'Pyramide 200-300-400', 'Changer de distance sans changer de vitesse.', 'Même allure partout.', () => autour(...[0, 1].flatMap((i) => [...(i ? [bloc('Pause', 1, lent(3 * MIN))] : []), bloc('Pyramide', 1, ...[200, 300, 400, 300, 200].flatMap((m, k) => [metres(m, zone('V')), ...(k < 4 ? [lent(MIN)] : [])]))]))),
+    s('vma-pyramide', 'Pyramide 200-300-400', 'Changer de distance sans changer de vitesse.', 'Même allure partout.', () => autour({ ...bloc('Pyramide', 1, ...[200, 300, 400, 300, 200].flatMap((m, k) => [metres(m, zone('V')), ...(k < 4 ? [lent(MIN)] : [])])), series: 2, pause: 3 * MIN })),
   ] },
   { id: 'allure', nom: 'Allure de course', court: 'Allure', prioritaire: true, aide: 'Apprendre par cœur le rythme du jour J.', src: [], seances: [
     s('a5-1000', '5 km : 1000 m', 'Courir à l’allure de ton 5 km.', 'Tous au même rythme.', () => repete('Allure 5 km', 5, metres(1000, zone('A5')), 2 * MIN)),
@@ -107,14 +107,19 @@ export const TYPES_COURSE = [
 export const SEANCES_COURSE = TYPES_COURSE.flatMap((t) => t.seances);
 export const seanceCourse = (cle) => SEANCES_COURSE.find((x) => x.cle === cle);
 
-// « Un peu moins » ou « un peu plus » : une répétition, ou 5 minutes (1 km) quand la séance est d'un seul tenant. Rien à changer : null.
-export function ajuster(blocs, sens) {
-  const travail = (b) => b.etapes.some((e) => ['zone', 'allure', 'effort'].includes(e.cible.genre)), cle = (b) => JSON.stringify([b.fois, b.etapes]);
-  const l = blocs.filter((b) => travail(b) && b.fois > 1).sort((a, b) => b.fois - a.fois);
-  if (l.length) { const modele = cle(l[0]), n = l[0].fois + sens; return n < 2 || n > 40 ? null : blocs.map((b) => (cle(b) === modele ? { ...b, fois: n } : b)); }
-  const seul = blocs.findIndex((b) => travail(b)), e = blocs[seul]?.etapes[0]; if (!e || blocs[seul].etapes.filter((x) => ['zone', 'allure', 'effort'].includes(x.cible.genre)).length > 3) return null;
-  const v = e.valeur + sens * (e.mesure === 'temps' ? 300 : 1000); if (v < (e.mesure === 'temps' ? 600 : 1000) || v > (e.mesure === 'temps' ? 10800 : 20000)) return null;
-  return blocs.map((b, i) => (i === seul ? { ...b, etapes: b.etapes.map((x, k) => (k ? x : { ...x, valeur: v })) } : b));
+// Ce qu'on peut régler d'un doigt : 'fois' (répétitions), 'series', 'pause' (30 s entre les séries) et 'duree' (5 minutes ou 1 km, séance d'un seul tenant).
+// Renvoie { blocs, valeur } avec le réglage actuel et les blocs après un pas de plus ou de moins ; blocs est null au bout ; null si le réglage n'a pas de sens ici.
+const actif = (e) => ['zone', 'allure', 'effort'].includes(e.cible.genre);
+export function reglage(blocs, quoi, sens = 0) {
+  const travail = blocs.map((b, i) => [b, i]).filter(([b]) => b.etapes.some(actif)), poser = (i, x) => blocs.map((b, k) => (k === i ? { ...b, ...x } : b)), rendre = (valeur, i, n, min, max, x) => ({ valeur, blocs: n < min || n > max ? null : poser(i, x) });
+  if (quoi === 'fois') { const l = travail.filter(([b]) => b.fois > 1).sort((a, b) => b[0].fois - a[0].fois)[0]; if (!l) return null; const n = l[0].fois + sens; return rendre(l[0].fois, l[1], n, 2, 40, { fois: n }); }
+  if (quoi === 'series' || quoi === 'pause') {
+    const l = travail[0]; if (travail.length !== 1 || !l[0].etapes.some((e, k) => k && !actif(e))) return null; const { series = 1, pause = 180, ...reste } = l[0];
+    if (quoi === 'pause') return series < 2 ? null : rendre(pause, l[1], pause + 30 * sens, 30, 900, { pause: pause + 30 * sens });
+    const n = series + sens; return { valeur: series, blocs: n < 1 || n > 6 ? null : blocs.map((b, k) => (k !== l[1] ? b : n > 1 ? { ...reste, series: n, pause } : reste)) };
+  }
+  const l = travail[0], e = l?.[0].etapes[0]; if (!e || !actif(e) || travail.some(([b]) => b.fois > 1) || l[0].etapes.some((x) => !actif(x))) return null;
+  const t = e.mesure === 'temps', v = e.valeur + sens * (t ? 300 : 1000); return rendre(e.valeur, l[1], v, t ? 600 : 1000, t ? 10800 : 20000, { etapes: l[0].etapes.map((x, k) => (k ? x : { ...x, valeur: v })) });
 }
 // Un test ou une course : ce que l'athlète connaît déjà (durée ou distance), pour préremplir le calcul de VMA. null sinon.
 export function resultatAttendu(x) {

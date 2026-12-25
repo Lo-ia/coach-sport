@@ -1,5 +1,5 @@
 // Vérification d'une séance venue de l'extérieur (lien reçu, réponse d'une IA, sauvegarde) : on ne garde que ce qui est attendu, avec des bornes.
-import { ZONES, lireChrono, verifierTest } from './course.js';
+import { ZONES, lireChrono, replier, verifierTest } from './course.js';
 import { exercice } from './muscu.js';
 import { dateValide, heureValide, id } from './outils.js';
 
@@ -26,8 +26,9 @@ export function verifierSeance(s) {
   if (!dateValide(s.date)) throw new Error(`Date invalide : « ${texte(s.date, 20)} ».`);
   const o = { id: texte(s.id, 40) || id(), sport: s.sport, date: s.date, heure: heureValide(s.heure) ? s.heure : '', titre: texte(s.titre, 120) || 'Séance', note: texte(s.note, 1500), prioritaire: !!s.prioritaire };
   o.blocs = liste(s.blocs, 30, 'Blocs').map((b) => s.sport === 'course'
-    ? { nom: texte(b?.nom, 60) || 'Bloc', fois: nombre(b?.fois ?? 1, 1, 50, 'Répétitions'), etapes: liste(b?.etapes, 20, 'Étapes').map(etape) }
+    ? { nom: texte(b?.nom, 60) || 'Bloc', fois: nombre(b?.fois ?? 1, 1, 50, 'Répétitions'), etapes: liste(b?.etapes, 20, 'Étapes').map(etape), ...(b?.series > 1 ? { series: nombre(b.series, 1, 10, 'Séries'), pause: nombre(b.pause ?? 180, 0, 1800, 'Pause (s)') } : {}) }
     : { nom: texte(b?.nom, 60) || 'Bloc', exos: liste(b?.exos, 20, 'Exercices').map(exo) });
+  if (s.sport === 'course') o.blocs = replier(o.blocs);
   return o;
 }
 const borne = (v, min, max) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.min(max, Math.max(min, Number(v))));

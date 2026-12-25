@@ -1,5 +1,5 @@
 // Création et modification d'une séance (espace coach). Le brouillon reste en mémoire si l'on change d'écran avant d'enregistrer.
-import { ZONES, allureTexte, cibleTexte, distanceTexte, lireAllure, metres, temps, total } from './course.js';
+import { ZONES, allureTexte, cibleTexte, distanceTexte, lireAllure, mesureTexte, metres, temps, total } from './course.js';
 import { bibliothequeCourse, placer } from './biblio-course.js';
 import { seanceCourse } from './seances-course.js';
 import { FAMILLES, MODELES_MUSCU, basculer, doseDe, dureeMuscu, equivalent, exercice, nomExo } from './muscu.js';
@@ -61,7 +61,8 @@ export function ecranEditeur(retour) {
       h('div', { class: 'champs' }, champ('Séries', nombre(x.series, 1, 20, maj('series'), 'Séries')), champ('Répétitions ou durée', texte(x.reps, maj('reps'), { maxlength: 40 })), champ('Charge', texte(x.charge, maj('charge'), { maxlength: 40, placeholder: 'ex. 40 kg' })), champ('Reps en réserve', texte(x.rir, maj('rir'), { maxlength: 10 })), champ('Repos (s)', nombre(x.repos, 0, 900, maj('repos'), 'Repos en secondes')), champ('Consigne', texte(x.note, maj('note'), { maxlength: 300 }), 'grand')));
   }
   const bloc = (b, i) => h('section', { class: 'carte bloc' },
-    h('div', { class: 'ligne' }, texte(b.nom, (v) => { b.nom = v; B.change = true; }, { class: 'nombloc', 'aria-label': 'Nom du bloc', maxlength: 60 }), s.sport === 'course' && h('label', { class: 'fois' }, nombre(b.fois, 1, 50, (v) => { b.fois = v; majResume(); }, 'Nombre de répétitions'), ' fois'), outils(s.blocs, i, dessiner, 'le bloc')),
+    h('div', { class: 'ligne' }, texte(b.nom, (v) => { b.nom = v; B.change = true; }, { class: 'nombloc', 'aria-label': 'Nom du bloc', maxlength: 60 }), s.sport === 'course' && h('div', { class: 'fois' }, nombre(b.series || 1, 1, 10, (v) => { if (v > 1) { b.series = v; b.pause ??= 180; } else { delete b.series; delete b.pause; } dessiner(); }, 'Nombre de séries'), b.series > 1 ? ' séries de ' : ' série de ', nombre(b.fois, 1, 50, (v) => { b.fois = v; majResume(); }, 'Nombre de répétitions'), ' fois'),
+      b.series > 1 && h('label', { class: 'fois' }, 'pause entre les séries ', choix([...new Set([0, 60, 90, 120, 150, 180, 240, 300, 360, 480, 600, b.pause])].sort((x, y) => x - y).map((v) => [v, v ? mesureTexte({ mesure: 'temps', valeur: v }) : 'aucune']), b.pause, (v) => { b.pause = +v; majResume(); }, 'Pause entre les séries')), outils(s.blocs, i, dessiner, 'le bloc')),
     s.sport === 'course' ? [b.etapes.map((e, k) => etapeCourse(b, e, k)), h('button', { onclick: () => { b.etapes.push(temps(300, { genre: 'zone', zone: 'E' })); dessiner(); } }, '+ Étape')]
       : [b.exos.map((x, k) => exoMuscu(b, x, k)), h('button', { onclick: () => choisirExo((n) => { b.exos.push(nouvelExo(n)); dessiner(); }) }, '+ Exercice')]);
 
@@ -81,6 +82,7 @@ export function ecranEditeur(retour) {
         champ('Consigne pour l’athlète', h('textarea', { rows: 2, maxlength: 1500, value: s.note, oninput: (e) => { s.note = e.target.value; B.change = true; } }), 'grand')),
       s.sport === 'muscu' && h('div', { class: 'ligne' }, 'Toute la séance en version : ', Object.entries(FAMILLES).map(([k, n]) => h('button', { onclick: () => { s.blocs.forEach((b) => { b.exos = b.exos.map((x) => basculer(x, k)); }); dessiner(); } }, n))),
       ...s.blocs.map(bloc), h('button', { onclick: () => { s.blocs.push(s.sport === 'course' ? { nom: 'Bloc', fois: 1, etapes: [temps(300, { genre: 'zone', zone: 'E' })] } : { nom: `Bloc ${s.blocs.length + 1}`, exos: [] }); dessiner(); } }, '+ Bloc'),
+      s.sport === 'course' && h('button', { onclick: () => { const n = s.blocs.findIndex((b) => /^retour/i.test(b.nom)); s.blocs.splice(n < 0 ? s.blocs.length : n, 0, { ...seanceCourse('30-30').blocs()[1], nom: 'Séries', fois: 10 }); dessiner(); } }, '+ Séries (2 × 10 × 30/30)'),
       h('div', { class: 'barre' }, resume, !B.neuf && h('button', { class: 'danger', onclick: async () => { if (!(await confirmer('Supprimer la séance ?', `« ${s.titre} », ${jourTexte(s.date)}. ${s.intervals ? 'Elle restera chez Intervals : supprime-la aussi là-bas. ' : ''}C’est définitif.`, 'Supprimer', true))) return; etat.coach.seances = etat.coach.seances.filter((x) => x.id !== s.id); sauver(); brouillon = null; message('Séance supprimée.'); retour(s.date); } }, 'Supprimer'), h('button', { class: 'principal', onclick: enregistrer }, 'Enregistrer'))].filter(Boolean));
   }
   dessiner(); return racine;

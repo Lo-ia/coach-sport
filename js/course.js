@@ -63,9 +63,24 @@ export function fourchette(cible, allures) {
 }
 const LENTE = 330;   // sans allure connue (échauffement, récupération) : 5:30/km, seulement pour estimer la durée et la distance
 const rythme = (e, allures) => { const f = fourchette(e.cible, allures) || (allures?.E && [allures.E[0], allures.E[1]]); return f ? (f[0] + f[1]) / 2 : LENTE; };
+// Séries de répétitions : un bloc { fois: 10, series: 2, pause: 180 } vaut « 10 fois, 3 min de pause, 10 fois ». Déplié ici pour les calculs et la montre, qui ne connaît pas deux niveaux.
+const blocPause = (s) => ({ nom: 'Pause', fois: 1, etapes: [temps(s, fc(1))] });
+export const deplier = (blocs) => blocs.flatMap(({ series = 1, pause = 0, ...b }) => Array.from({ length: series }, (_, i) => [...(i && pause ? [blocPause(pause)] : []), b]).flat());
+// L'inverse : les séances écrites avant ce réglage, bloc recopié avec une pause entre les deux, redeviennent des séries.
+export function replier(blocs) {
+  const o = [], cle = (b) => JSON.stringify([b.nom, b.fois, b.etapes]), pause = (b) => (b && b.nom === 'Pause' && b.etapes.length === 1 && cle(b) === cle(blocPause(b.etapes[0].valeur)) ? b.etapes[0].valeur : 0);
+  for (let i = 0; i < blocs.length; i++) {
+    const b = blocs[i], p = pause(blocs[i + 1]); let n = 1; if (!b.series && p && !pause(b)) while (n < 10 && pause(blocs[i + 2 * n - 1]) === p && blocs[i + 2 * n] && !blocs[i + 2 * n].series && cle(blocs[i + 2 * n]) === cle(b)) n++;
+    o.push(n > 1 ? { ...b, series: n, pause: p } : b); i += 2 * (n - 1);
+  }
+  return o;
+}
+// « 2 séries de 10 », « 10 fois » ou rien.
+export const foisTexte = (b) => (b.series > 1 ? (b.fois > 1 ? `${b.series} séries de ${b.fois}` : `${b.series} fois`) : b.fois > 1 ? `${b.fois} fois` : '');
+export const pauseTexte = (b) => (b.series > 1 && b.pause ? `${mesureTexte({ mesure: 'temps', valeur: b.pause })} entre les séries` : '');
 export function total(seance, allures) {
   let s = 0, m = 0;
-  for (const b of seance.blocs) for (const e of b.etapes) { const r = rythme(e, allures), n = b.fois || 1; if (e.mesure === 'distance') { m += n * e.valeur; s += n * e.valeur * r / 1000; } else { s += n * e.valeur; m += n * e.valeur * 1000 / r; } }
+  for (const b of deplier(seance.blocs)) for (const e of b.etapes) { const r = rythme(e, allures), n = b.fois || 1; if (e.mesure === 'distance') { m += n * e.valeur; s += n * e.valeur * r / 1000; } else { s += n * e.valeur; m += n * e.valeur * 1000 / r; } }
   return { s: Math.round(s), m: Math.round(m) };
 }
 export const distanceTexte = (m) => m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(m)} m`;
@@ -82,7 +97,7 @@ export function repereTexte(e, allures) { const f = e.mesure === 'distance' && e
 // L'essentiel d'une séance en une ligne : { gros: '4 × 2000 m', allure: '3:38 à 3:45/km', recup: '2 min', tour: '1:16 à 1:19' }.
 const vise = (e) => ['zone', 'allure', 'effort'].includes(e.cible?.genre);
 export function essentiel(s, allures) {
-  const duree = (b) => total({ blocs: [{ ...b, etapes: b.etapes.filter(vise) }] }, allures).s, cle = (b) => JSON.stringify([b.fois, b.etapes]), l = s.blocs.filter((b) => b.etapes.some(vise));
+  const duree = (b) => total({ blocs: [{ ...b, etapes: b.etapes.filter(vise) }] }, allures).s, cle = (b) => JSON.stringify([b.fois, b.etapes]), l = deplier(s.blocs).filter((b) => b.etapes.some(vise));
   if (!l.length) return { gros: distanceTexte(total(s, allures).m), allure: '', recup: '' };
   const b = l.reduce((x, y) => (duree(y) > duree(x) ? y : x)), actives = b.etapes.filter((e) => vise(e) && !(b.etapes.length > 1 && e.cible.zone === 'E')), e = actives[0] || b.etapes.find(vise), autre = b.etapes.find((x, i) => i > b.etapes.indexOf(e) && (!vise(x) || (x !== e && x.cible.zone === 'E'))), n = l.filter((x) => cle(x) === cle(b)).length, f = fourchette(e.cible, allures);
   // Pyramide ou échelle : « 1-2-3-2-1 min ». Sinon une seule mesure.
@@ -93,12 +108,13 @@ export function essentiel(s, allures) {
   const meme = actives.every((x) => JSON.stringify(x.cible) === JSON.stringify(e.cible)), bornes = !meme && actives.map((x) => fourchette(x.cible, allures)), dit = (g) => (g[0] === g[1] ? allureTexte(g[0]) : `${allureTexte(g[0])} à ${allureTexte(g[1])}`);
   const allure = !meme ? (bornes.every(Boolean) ? `${dit([Math.min(...bornes.map((x) => x[0])), Math.max(...bornes.map((x) => x[1]))])}/km` : '') : f ? `${dit(f)}/km` : e.cible.genre === 'effort' ? `effort ${e.cible.niveau} sur 10` : '';
   if (long) return { gros: `${Math.round(long / 60)} min`, allure, recup: '' };
-  return { gros: `${n > 1 ? n + ' × ' : ''}${b.fois > 1 ? b.fois + ' × ' : ''}${mesure}`, allure, recup: autre && (b.fois > 1 || suite) ? mesureTexte(autre) : '', tour: (!suite && b.fois > 1 && repereTexte(e, allures)) || undefined };
+  const court = !suite && b.fois > 1 && b.etapes.length === 2 && b.etapes.every((x) => x.mesure === 'temps' && x.valeur < 60) && `${e.valeur}/${b.etapes[1].valeur}`;   // « 30/30 »
+  return { gros: `${n > 1 ? n + ' × ' : ''}${b.fois > 1 ? b.fois + ' × ' : ''}${court || mesure}`, allure, recup: autre && (b.fois > 1 || suite) ? mesureTexte(autre) : '', tour: (!suite && b.fois > 1 && repereTexte(e, allures)) || undefined, entre: pauseTexte(s.blocs.find((x) => x.series > 1 && cle(x) === cle(b)) || {}) || undefined };
 }
 // Profil de la séance, étape par étape : { s: durée, force: 0 à 1, par rapport à la VMA de l'athlète }, pour le petit graphique.
 export function profil(s, allures) {
   const vma = allures?.V || (allures?.A5 ? allures.A5 * 0.92 : 195);
-  return s.blocs.flatMap((b) => Array.from({ length: b.fois || 1 }, () => b.etapes.map((e) => { const f = fourchette(e.cible, allures), r = rythme(e, allures); return { s: e.mesure === 'temps' ? e.valeur : (e.valeur * r) / 1000, force: f ? Math.min(e.cible.zone === 'E' ? 0.38 : 1, Math.max(0.3, 1 - 1.1 * ((f[0] + f[1]) / 2 / vma - 1))) : e.cible?.genre === 'zone' ? (e.cible.zone === 'E' ? 0.35 : 0.7 + 0.035 * Object.keys(ZONES).indexOf(e.cible.zone)) : e.cible?.genre === 'effort' ? e.cible.niveau / 10 : e.cible?.genre === 'fc' && e.cible.zone === 1 ? 0.14 : 0.28 }; }))).flat();
+  return deplier(s.blocs).flatMap((b) => Array.from({ length: b.fois || 1 }, () => b.etapes.map((e) => { const f = fourchette(e.cible, allures), r = rythme(e, allures); return { s: e.mesure === 'temps' ? e.valeur : (e.valeur * r) / 1000, force: f ? Math.min(e.cible.zone === 'E' ? 0.38 : 1, Math.max(0.3, 1 - 1.1 * ((f[0] + f[1]) / 2 / vma - 1))) : e.cible?.genre === 'zone' ? (e.cible.zone === 'E' ? 0.35 : 0.7 + 0.035 * Object.keys(ZONES).indexOf(e.cible.zone)) : e.cible?.genre === 'effort' ? e.cible.niveau / 10 : e.cible?.genre === 'fc' && e.cible.zone === 1 ? 0.14 : 0.28 }; }))).flat();
 }
 
 // ---------- Texte Intervals.icu ----------
@@ -110,7 +126,7 @@ function etapeIntervals(e, allures) {
   return `- ${v}${c}${e.lap ? ' Press lap' : ''}`;
 }
 const titreBloc = (n) => (n || 'Bloc').replace(/\d+\s*[x×]\s*/gi, '').replace(/[\r\n]+/g, ' ').replace(/^[\s\-–—]+/, '').trim() || 'Bloc';   // un « 3x » dans le nom serait lu comme des répétitions
-export const texteIntervals = (seance, allures) => seance.blocs.map((b) => [`${titreBloc(b.nom)} ${b.fois || 1}x`, ...b.etapes.map((e) => etapeIntervals(e, allures))].join('\n')).join('\n\n');
+export const texteIntervals = (seance, allures) => deplier(seance.blocs).map((b) => [`${titreBloc(b.nom)} ${b.fois || 1}x`, ...b.etapes.map((e) => etapeIntervals(e, allures))].join('\n')).join('\n\n');
 
 // ---------- Écrire une étape ----------
 export const zone = (z) => ({ genre: 'zone', zone: z }), fc = (z) => ({ genre: 'fc', zone: z }), effort = (n) => ({ genre: 'effort', niveau: n });

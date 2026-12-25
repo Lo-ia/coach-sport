@@ -3,7 +3,7 @@ import { EXERCICES } from '../3d/exercices.js';
 import { SOURCES } from '../3d/sources.js';
 import { FAMILLES, TYPES, equivalent, exercice } from './muscu.js';
 import { dureeSeance } from './agenda.js';
-import { cibleTexte, essentiel, mesureTexte, profil, repereTexte } from './course.js';
+import { cibleTexte, essentiel, foisTexte, mesureTexte, pauseTexte, profil, repereTexte } from './course.js';
 import { icone } from './icones.js';
 import { PARCOURS, reussies } from './parcours.js';
 import { etat, sauver } from './stockage.js';
@@ -117,10 +117,10 @@ function bibliothequeMuscu(choisir) {
 // ---------- Une séance de course : dessin, essentiel, déroulé ----------
 export const graphique = (s, allures) => h('div', { class: 'profil', 'aria-hidden': 'true' }, profil(s, allures).map((e) => { const i = h('i'); i.style.flexGrow = Math.max(12, e.s); i.style.height = `${Math.round(e.force * 100)}%`; if (e.force > 0.4) i.className = 'vif'; return i; }));
 export function cleCourse(s, allures) {
-  const e = essentiel(s, allures), petit = [e.tour && `${e.tour} par tour`, e.recup && `récupération ${e.recup}`].filter(Boolean).join(' · ');
+  const e = essentiel(s, allures), petit = [e.tour && `${e.tour} par tour`, e.recup && `récupération ${e.recup}`, e.entre].filter(Boolean).join(' · ');
   return h('section', { class: 'cle' }, h('b', { class: e.gros.length > 16 ? 'long' : '' }, e.gros), e.allure && h('span', { class: 'allure' }, e.allure), petit && h('small', {}, petit), graphique(s, allures));
 }
-export const derouleCourse = (s, allures) => h('details', { class: 'consigne' }, h('summary', {}, 'Déroulé'), h('ul', { class: 'deroule' }, s.blocs.map((b) => h('li', {}, h('b', {}, b.fois > 1 ? `${b.nom} · ${b.fois} fois` : b.nom), b.etapes.map((x) => { const r = x.valeur !== 1000 && repereTexte(x, allures); return h('span', {}, `${mesureTexte(x)} · ${cibleTexte(x.cible, allures)}${r ? ` (${r})` : ''}`); })))));
+export const derouleCourse = (s, allures) => h('details', { class: 'consigne' }, h('summary', {}, 'Déroulé'), h('ul', { class: 'deroule' }, s.blocs.map((b) => h('li', {}, h('b', {}, [b.nom, foisTexte(b)].filter(Boolean).join(' · ')), b.etapes.map((x) => { const r = x.valeur !== 1000 && repereTexte(x, allures); return h('span', {}, `${mesureTexte(x)} · ${cibleTexte(x.cible, allures)}${r ? ` (${r})` : ''}`); }), pauseTexte(b) && h('span', {}, `Pause · ${pauseTexte(b)}`)))));
 
 // ---------- Agenda (semaine ou mois) ----------
 export const agendaVue = { mode: 'semaine', jour: aujourdhui() };

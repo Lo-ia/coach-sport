@@ -1,5 +1,5 @@
 // Fichier d'agenda (.ics) : Google Agenda, Apple Calendrier, Outlook. Heures « locales » : 11:30 reste 11:30 là où se trouve l'athlète.
-import { cibleTexte, mesureTexte, total } from './course.js';
+import { cibleTexte, foisTexte, mesureTexte, pauseTexte, total } from './course.js';
 import { dureeMuscu, nomExo } from './muscu.js';
 import { plusJours } from './outils.js';
 
@@ -8,7 +8,7 @@ function plier(l) { const o = new TextEncoder(), sortie = []; let c = '', n = 0;
 export const dureeSeance = (s, allures) => s.sport === 'course' ? total(s, allures).s : dureeMuscu(s);
 export function detailTexte(s, allures) {
   const l = s.blocs.flatMap((b) => s.sport === 'course'
-    ? [`${b.fois > 1 ? b.fois + ' × ' : ''}${b.nom}`, ...b.etapes.map((e) => `  ${mesureTexte(e)}, ${cibleTexte(e.cible, allures)}${e.lap ? ' (bouton LAP pour finir)' : ''}`)]
+    ? [[b.nom, foisTexte(b)].filter(Boolean).join(' : '), ...b.etapes.map((e) => `  ${mesureTexte(e)}, ${cibleTexte(e.cible, allures)}${e.lap ? ' (bouton LAP pour finir)' : ''}`), ...(pauseTexte(b) ? [`  ${pauseTexte(b)}`] : [])]
     : [b.nom, ...b.exos.map((x) => `  ${nomExo(x)} : ${x.series} × ${x.reps}${x.charge ? ', ' + x.charge : ''}${x.rir ? `, ${x.rir} en réserve` : ''}`)]);
   return [...(s.note ? [s.note, ''] : []), ...l].join('\n');
 }
