@@ -1,0 +1,146 @@
+// Mêmes séances et mêmes athlètes sur tous les appareils d'un coach. Rangement commun : des notes CHIFFRÉES dans son propre calendrier Intervals.
+// Il faut deux choses sur chaque appareil : son lien personnel (il donne la clé de chiffrement, jamais envoyée) et sa clé Intervals.
+// Chaque élément est une fiche datée. La plus récente gagne ; une séance faite n'est jamais effacée par un appareil qui ne le savait pas.
+import { message } from './commun.js';
+import { Intervals } from './intervals.js';
+import { coder, decoder, versTexte } from './partage.js';
+import { chiffrerTexte, marque, occupe, ouvrirTexte } from './suivi.js';
+import { appareils, cle, etat, planSuivi, poser, verifierEtat } from './stockage.js';
+
+// ---------- Fiches : a: athlète, v: allures et tests, p: repères du plan, s: séance, r: ce qui a été noté, i: envoi vers la montre, g figures, n prénom ----------
+const canon = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));   // même texte quel que soit l'ordre des champs
+const hache = (o) => { const t = canon(o); let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = ((a * 33) ^ c) >>> 0; b = (Math.imul(b, 31) + c) >>> 0; } return a.toString(36) + b.toString(36); };
+export function fiches(e) {
+  const { coach, progres } = verifierEtat(e), l = {};
+  for (const { id, tests, allures, plan, ...a } of coach.athletes) { l['a:' + id] = a; l['v:' + id] = { allures, tests }; if (plan) l['p:' + id] = plan; }
+  for (const { id, retour, intervals, ...s } of coach.seances) { l['s:' + id] = s; if (retour) l['r:' + id] = retour; if (intervals) l['i:' + id] = intervals; }
+  if (Object.keys(progres).length) l.g = progres; if (coach.nom) l.n = coach.nom; return l;
+}
+function assembler(tout) {
+  const vif = (k) => tout[k]?.v ?? undefined, de = (p) => Object.keys(tout).filter((k) => k.startsWith(p) && tout[k].v !== null).map((k) => k.slice(2));
+  const rang = new Map(etat.coach.athletes.map((a, i) => [a.id, i])), place = (i) => rang.get(i) ?? 1e6;
+  return verifierEtat({ ...etat, progres: vif('g') || {}, coach: { nom: vif('n') || '', choisi: etat.coach.choisi,
+    athletes: de('a:').sort((x, y) => place(x) - place(y) || (x < y ? -1 : 1)).map((id) => ({ id, ...vif('a:' + id), ...vif('v:' + id), plan: vif('p:' + id) })),
+    seances: de('s:').map((id) => ({ id, ...vif('s:' + id), retour: vif('r:' + id), intervals: vif('i:' + id) })).sort((x, y) => String(x.date).localeCompare(String(y.date)) || (x.id < y.id ? -1 : 1)) } });
+}
+
+// ---------- Journal : quand chaque fiche a changé sur cet appareil ----------
+// Date = « moment du changement fait par la personne | version du plan suivi ». Un changement de la personne passe donc toujours devant une mise à jour du plan.
+const apres = (d) => { const p = Date.parse(String(d).split('|')[0]), n = Date.now(); return new Date(p >= n ? p + 1 : n).toISOString(); };
+function depart(l) {   // premier passage : ce qui a été changé avant la mise en commun est reconnu grâce aux repères du plan
+  const j = {}, plans = Object.fromEntries(etat.coach.athletes.map((a) => [a.id, a.plan]));
+  for (const [k, v] of Object.entries(l)) { const p = plans[k[0] === 's' ? v.athlete : k.slice(2)], sien = k[0] === 's' ? p && p.base[k.slice(2)] !== marque({ id: k.slice(2), ...v }) : k[0] === 'a' && (v.auto || v.intervals || v.notes); j[k] = [hache(v), `${sien ? 1 : 0}|${p?.maj || ''}`]; }
+  for (const p of Object.values(plans)) for (const i of Object.keys(p?.base || {})) if (!l['s:' + i]) j['s:' + i] = [0, '1|' + p.maj];
+  return j;
+}
+// plan : version du plan qui vient d'être appliquée. sansAbsences : ce qui manque n'est pas une suppression (sauvegarde restaurée). relecture : rien n'a été changé par la personne.
+export function noter({ plan, sansAbsences, relecture } = {}) {
+  const R = appareils.lire(), l = fiches(etat); if (!R.j && !etat.coach.athletes.length) return;
+  if (!R.j) { appareils.ecrire({ ...R, j: depart(l) }); return; }
+  const j = R.j, date = (k) => { const d = j[k]?.[1] || '0|'; return relecture ? d : plan ? `${d.split('|')[0]}|${plan}` : apres(d) + '|'; };
+  for (const [k, v] of Object.entries(l)) { const h = hache(v), fait = k[0] === 'r' && v.fait; if (j[k]?.[0] === h) continue; j[k] = [h, k[0] === 'p' ? '0|' + v.maj : date(k), ...(k[0] !== 'r' ? [] : fait ? ['fait'] : j[k]?.[2] && !relecture ? ['defait'] : [])]; }
+  for (const k of Object.keys(j)) if (!l[k] && j[k][0]) { if (sansAbsences || relecture || k[0] === 'p') delete j[k]; else j[k] = [0, date(k), ...(j[k][2] ? ['defait'] : [])]; }
+  appareils.ecrire({ ...R, j });
+}
+
+// ---------- Mise en commun de deux jeux de fiches { clé: { d: date, v: contenu ou null si retiré, f } } ----------
+export function fusionnerFiches(ici, la) {
+  const tout = {}, faite = (x) => !!x?.v?.fait, vif = (x) => !!x && x.v !== null, plus = (d, e) => (d > e ? d : e);
+  for (const k of new Set([...Object.keys(ici), ...Object.keys(la)])) {
+    const a = ici[k], b = la[k]; if (!a || !b) { tout[k] = a || b; continue; }
+    if (k[0] === 'r' && faite(a) !== faite(b)) { const [oui, non] = faite(a) ? [a, b] : [b, a]; tout[k] = non.f === 'defait' && non.d > oui.d ? non : oui; } else tout[k] = a.d > b.d ? a : b;
+  }
+  for (const k of Object.keys(tout)) if (k[0] === 'r' && faite(tout[k])) {   // séance faite : son contenu est celui de l'appareil où elle a été faite, et elle revient si l'autre l'avait retirée
+    const s = 's:' + k.slice(2), x = ici[s], y = la[s], source = faite(ici[k]) === faite(la[k]) ? null : faite(ici[k]) ? x : y;
+    if (vif(source)) tout[s] = { ...source, d: plus(x?.d || '', y?.d || '') }; else if (!vif(tout[s])) { const z = vif(x) ? x : vif(y) ? y : null; if (z) tout[s] = { ...z, d: plus(x.d, y.d) + '+' }; }
+  }
+  for (const k of Object.keys(tout)) if (k[0] === 's' && vif(tout[k])) {   // athlète retiré d'un côté, séance faite ou ajoutée de l'autre : il revient
+    const id = tout[k].v.athlete, a = 'a:' + id; if (vif(tout[a])) continue; const retour = tout['r:' + k.slice(2)];
+    for (const c of ['a:', 'v:', 'p:']) { const x = ici[c + id], y = la[c + id], z = vif(x) ? x : vif(y) ? y : null; if (z) tout[c + id] = { ...z, d: x && y ? plus(x.d, y.d) + '+' : z.d }; }
+    if (!vif(tout[a])) { tout[k] = { d: tout[k].d + '+', v: null }; if (retour) tout['r:' + k.slice(2)] = { d: retour.d + '+', v: null }; }
+  }
+  for (const k of Object.keys(tout)) { const m = { r: 's:', i: 's:', v: 'a:', p: 'a:' }[k[0]]; if (m && vif(tout[k]) && !vif(tout[m + k.slice(2)])) tout[k] = { d: tout[k].d + '+', v: null }; }
+  return tout;
+}
+// Même plan suivi, mais athlète créé séparément sur chaque appareil : on garde un seul identifiant.
+function memeMoi(id) {
+  const lu = planSuivi.lire(); if (!id || !lu || lu.athlete === id || etat.coach.athletes.some((a) => a.id === id)) return; const vieux = lu.athlete, R = appareils.lire();
+  if (!etat.coach.athletes.some((a) => a.id === vieux)) return;
+  etat.coach.athletes.forEach((a) => { if (a.id === vieux) a.id = id; }); etat.coach.seances.forEach((s) => { if (s.athlete === vieux) s.athlete = id; }); if (etat.coach.choisi === vieux) etat.coach.choisi = id;
+  for (const c of ['a:', 'v:', 'p:']) if (R.j[c + vieux]) { R.j[c + id] = R.j[c + vieux]; delete R.j[c + vieux]; }
+  const l = fiches(etat); for (const [k, v] of Object.entries(l)) if (R.j[k]) R.j[k][0] = hache(v); poser(etat.coach, etat.progres); appareils.ecrire(R); planSuivi.ecrire({ ...lu, athlete: id });
+}
+// Tout se fait d'un trait, sans attente : rien ne peut changer entre la lecture et l'écriture. la : contenu des notes, ou null.
+export function integrer(la) {
+  memeMoi(la?.moi); noter({ relecture: true });
+  const R = appareils.lire(), avant = fiches(etat), ici = {}; for (const [k, [, d, f]] of Object.entries(R.j || {})) ici[k] = { d, v: avant[k] ?? null, ...(f ? { f } : {}) };
+  const loin = la?.fiches || {}, tout = fusionnerFiches(ici, loin), neuf = assembler(tout), mis = fiches(neuf), differe = [...new Set([...Object.keys(avant), ...Object.keys(mis)])].filter((k) => canon(avant[k]) !== canon(mis[k]));
+  if (differe.length) poser(neuf.coach, neuf.progres);
+  appareils.ecrire({ ...appareils.lire(), j: Object.fromEntries(Object.entries(tout).filter(([k, x]) => x.v === null || mis[k]).map(([k, x]) => [k, [x.v === null ? 0 : hache(mis[k]), x.d, ...(x.f ? [x.f] : [])]])) });
+  return { recu: differe.some((k) => !/^[ip]:/.test(k)), change: differe.length > 0, aEcrire: !la || canon(tout) !== canon(loin), paquet: { v: 1, type: 'appareils', moi: planSuivi.lire()?.athlete || la?.moi || '', fiches: tout } };
+}
+
+// ---------- Notes dans Intervals ----------
+const JOUR = '2026-01-01', TAILLES = [60000, 20000, 8000, 3000], ETIQUETTE = 'coach-sport-appareils-1', TROP = [400, 413, 422, 500];
+const pause = (ms) => new Promise((r) => { setTimeout(r, ms); }), empreinte = async (t) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
+async function cleCommune() { const p = planSuivi.lire()?.cle, R = appareils.lire(); if (!p) return R.cle || ''; const k = versTexte(await empreinte('appareils ' + p)); if (k !== R.cle) appareils.ecrire({ ...appareils.lire(), cle: k }); return k; }
+export async function ouvrirNotes(texte, k) {
+  let p; try { p = await decoder(await ouvrirTexte(texte, k, ETIQUETTE)); } catch { throw new Error('La note commune est abîmée. Supprime les notes « Coach sport » du 1er janvier 2026 sur Intervals, puis réessaie.'); }
+  if (p?.v !== 1 || p.type !== 'appareils' || !p.fiches) throw new Error('Tes appareils n’ont pas la même version de l’appli : ferme-la et rouvre-la partout.');
+  return { moi: String(p.moi || '').slice(0, 40), fiches: Object.fromEntries(Object.entries(p.fiches).filter(([k, x]) => /^([avpsri]:.{1,40}|g|n)$/.test(k) && typeof x?.d === 'string' && x.v !== undefined).map(([c, x]) => [c, { d: x.d.slice(0, 80), v: x.v, ...(['fait', 'defait'].includes(x.f) ? { f: x.f } : {}) }])) };
+}
+async function lireNotes(api, compte, nom) {
+  const notes = new Map(), morceaux = new Map(), l = (await api.prevues(compte, JOUR, JOUR)).filter((x) => x?.id && String(x.external_id || '').startsWith(nom)).sort((a, b) => a.id - b.id);
+  for (const x of l) { const n = +x.external_id.slice(nom.length); if (notes.has(n)) continue; notes.set(n, x.id); const m = /cs1:([\w-]{8}):(\d+):(\d+):([\w-]*)/.exec(x.description || ''); if (m) morceaux.set(n, { envoi: m[1], sur: +m[2], entier: m[4].length === +m[3], texte: m[4] }); }
+  if (!notes.size) return { notes, texte: '' }; const un = morceaux.get(0), suite = un ? Array.from({ length: un.sur }, (_, n) => morceaux.get(n)) : [];
+  return suite.length && suite.every((m) => m?.entier && m.envoi === un.envoi && m.sur === un.sur) ? { notes, texte: suite.map((m) => m.texte).join('') } : { notes, texte: '', envoi: un?.envoi, partiel: true };
+}
+async function ecrireNotes(api, compte, nom, notes, texte, envoi, taille) {
+  const sur = Math.ceil(texte.length / taille);
+  for (let n = 0; n < sur; n++) {
+    const t = texte.slice(n * taille, (n + 1) * taille), e = { category: 'NOTE', start_date_local: `${JOUR}T00:00:00`, name: 'Coach sport : ne pas supprimer', description: `Données chiffrées de l’appli Coach sport. Elles relient tes appareils.\n\ncs1:${envoi}:${sur}:${t.length}:${t}`, external_id: nom + n }, racine = `/athlete/${compte}/events`;
+    if (notes.has(n)) await api.demander(`${racine}/${notes.get(n)}`, 'PUT', e); else await api.demander(racine, 'POST', e);
+  }
+}
+let compteLu = '0';   // « 0 » : le compte à qui appartient la clé
+async function echanger(demande) {
+  const k = await cleCommune(), nom = `coach-sport-${versTexte((await empreinte('note ' + k)).slice(0, 6))}-`, api = new Intervals(cle.lire()); let envoi = '', attentes = 0, recu = false;
+  for (let tour = 0; tour < 8; tour++) {
+    let lu; try { lu = await lireNotes(api, compteLu, nom); } catch (e) { const moi = etat.coach.athletes.find((a) => a.moi)?.intervals; if (compteLu === '0' && moi && [403, 404].includes(e.statut)) { compteLu = moi; continue; } throw e; }
+    if (lu.partiel) { if (envoi && lu.envoi === envoi) reduire(); else if (attentes++ < 3) { await pause(2500); continue; } }   // notre note est revenue coupée, ou l'autre appareil est en train d'écrire
+    const la = lu.texte ? await ouvrirNotes(lu.texte, k) : null; if (occupe()) { if (demande) throw new Error('Termine d’abord ce que tu as ouvert.'); return { reporte: true }; }
+    const r = integrer(la); recu ||= r.recu; if (r.change) rafraichir();
+    if (!r.aEcrire) return { recu };   // relu à l'identique : c'est bien enregistré
+    envoi = versTexte(crypto.getRandomValues(new Uint8Array(6))); const texte = await chiffrerTexte(await coder(r.paquet), k, ETIQUETTE);
+    try { await ecrireNotes(api, compteLu, nom, lu.notes, texte, envoi, TAILLES[rang()]); } catch (e) { if (!TROP.includes(e.statut)) throw e; reduire(); }
+  }
+  throw new Error('Tes appareils n’arrivent pas à se mettre d’accord : réessaie dans une minute.');
+}
+const rang = () => Math.min(appareils.lire().taille || 0, TAILLES.length - 1);
+function reduire() { const t = rang() + 1; if (t >= TAILLES.length) { appareils.ecrire({ ...appareils.lire(), taille: 0 }); throw new Error('Intervals refuse la note commune.'); } appareils.ecrire({ ...appareils.lire(), taille: t }); }
+
+// ---------- Quand ----------
+let rafraichir = () => {}, enCours = null, minuterie = 0, aJour = false, dernier = 0, souci = '';
+export const etatAppareils = () => { const R = appareils.lire(); return { lien: !!(planSuivi.lire()?.cle || R.cle), cle: !!cle.lire(), arret: !!R.arret, vu: R.vu || '', souci }; };
+export const relies = () => { const e = etatAppareils(); return e.lien && e.cle && !e.arret; };
+export function mettreEnCommun(demande = false) {
+  if (!relies()) return Promise.resolve({ inactif: true }); if (enCours) return enCours; clearTimeout(minuterie); minuterie = 0; aJour = true;
+  const agir = () => echanger(demande);
+  enCours = (navigator.locks ? navigator.locks.request('coach-sport-appareils', agir) : agir()).then((r) => { if (r.reporte) { aJour = false; planifier(3000); return r; } dernier = Date.now(); souci = ''; appareils.ecrire({ ...appareils.lire(), vu: new Date().toISOString() }); if (r.recu && !demande) message('Mis à jour depuis ton autre appareil.'); return r; }, (e) => { aJour = false; if (!e.reseau && e.message !== souci && !demande) message(`Appareils pas à jour. ${e.message}`, true); souci = e.message; throw e; }).finally(() => { enCours = null; dispatchEvent(new Event('appareils-a-jour')); });
+  return enCours;
+}
+function planifier(delai = 1500) {
+  if (!relies()) return; clearTimeout(minuterie); minuterie = setTimeout(() => { minuterie = 0; if (navigator.onLine === false) return; if (occupe()) return planifier(3000); mettreEnCommun().then((r) => { if (!r.reporte && !aJour) planifier(); }).catch((e) => console.warn('Appareils non reliés', e.message)); }, delai);
+}
+// Avant d'envoyer vers la montre : on part toujours de la dernière version. Renvoie faux s'il faut attendre.
+export async function avantMontre() { if (!relies()) return true; if (occupe()) return false; if (aJour && !enCours && Date.now() - dernier < 60000) return true; return !(await mettreEnCommun()).reporte; }
+// Avant de relire le plan suivi, à l'ouverture : l'autre appareil l'a peut-être déjà fait.
+export const avantPlan = () => (relies() && navigator.onLine !== false && !occupe() ? mettreEnCommun().catch(() => {}) : Promise.resolve());
+export function arreter(oui) { appareils.ecrire({ ...appareils.lire(), arret: oui }); if (!oui) planifier(50); }
+export function demarrerAppareils(dessiner) {
+  rafraichir = dessiner; noter({ relecture: true });
+  addEventListener('appli-enregistree', (e) => { if (e.detail?.commun) return; noter(e.detail || {}); aJour = false; planifier(); });
+  addEventListener('online', () => planifier(300));
+  document.addEventListener('visibilitychange', () => { if (document.hidden ? minuterie && !occupe() : Date.now() - dernier > 20000) planifier(document.hidden ? 0 : 200); });
+  planifier(200);
+}

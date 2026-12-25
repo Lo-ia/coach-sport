@@ -4,7 +4,7 @@ import { verifierAllures, verifierRetour, verifierSeance, verifierTests } from '
 import { id } from './outils.js';
 import { verifierProgres } from './parcours.js';
 
-const CLE = 'appli-sport-v1', CLE_INTERVALS = 'appli-sport-intervals', CLE_PLAN = 'appli-sport-plan';
+const CLE = 'appli-sport-v1', CLE_INTERVALS = 'appli-sport-intervals', CLE_PLAN = 'appli-sport-plan', CLE_APPAREILS = 'appli-sport-appareils';
 const vide = () => ({ v: 1, espace: '', coach: { nom: '', athletes: [], seances: [], choisi: '' }, moi: { athlete: null, coach: '', allures: {}, seances: [] }, progres: {} });
 const t = (x, n) => String(x ?? '').slice(0, n);
 
@@ -29,16 +29,19 @@ export function charger() {
   }
 }
 let demande = false;
-export function sauver() {
+// info : ce qui explique le changement (plan suivi, sauvegarde restaurée, autre appareil), pour appareils.js
+export function sauver(info = null) {
   try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch { throw new Error('Mémoire du navigateur pleine : fais une sauvegarde puis retire d’anciennes séances.'); }
-  globalThis.dispatchEvent?.(new Event('appli-enregistree'));   // la montre suit, si l'athlète l'a demandé
+  globalThis.dispatchEvent?.(new CustomEvent('appli-enregistree', { detail: info }));   // la montre et les autres appareils suivent, si c'est demandé
   if (!demande) { demande = true; navigator.storage?.persist?.().catch(() => {}); }   // demande au navigateur de ne pas effacer ces données tout seul
 }
-export const remplacer = (o) => { etat = verifierEtat(o); sauver(); };
+export const remplacer = (o) => { etat = verifierEtat(o); sauver({ sansAbsences: true }); };
+export const poser = (coach, progres) => { etat = { ...etat, coach, progres }; sauver({ commun: true }); };   // reçu d'un autre appareil
 export const surChangement = (f) => addEventListener('storage', (e) => { if (e.key === CLE) { charger(); f(); } });   // autre onglet ouvert
 
 export const cle = { lire: () => localStorage.getItem(CLE_INTERVALS) || '', ecrire: (k) => k ? localStorage.setItem(CLE_INTERVALS, k) : localStorage.removeItem(CLE_INTERVALS) };
 export const planSuivi = { lire: () => { try { const p = JSON.parse(localStorage.getItem(CLE_PLAN)); return p?.cle && p.athlete ? p : null; } catch { return null; } }, ecrire: (p) => p ? localStorage.setItem(CLE_PLAN, JSON.stringify(p)) : localStorage.removeItem(CLE_PLAN) };
+export const appareils = { lire: () => { try { return JSON.parse(localStorage.getItem(CLE_APPAREILS)) || {}; } catch { return {}; } }, ecrire: (r) => localStorage.setItem(CLE_APPAREILS, JSON.stringify(r)) };
 export const athlete = (i) => etat.coach.athletes.find((a) => a.id === i) || null;
 export const seance = (i) => etat.coach.seances.find((s) => s.id === i) || null;
 // L'espace athlète montre mes propres séances de coach si je me suis désigné « c'est moi », sinon celles reçues par lien.

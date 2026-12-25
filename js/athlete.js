@@ -56,7 +56,7 @@ async function recevoirProgramme(p, combien, rafraichir, cle) {
   if (!a) C.athletes.push(cible); C.athletes.forEach((x) => { if (x !== cible) x.moi = false; });
   C.seances = [...C.seances.filter((s) => s.athlete !== cible.id), ...fusionner(C.seances.filter((s) => s.athlete === cible.id), p).map((s) => ({ ...s, athlete: cible.id }))];
   if (cle) { cible.plan = reperes(p); planSuivi.ecrire({ cle, athlete: cible.id, vu: new Date().toISOString() }); } else if (cible.plan) cible.plan = { ...reperes(p), maj: cible.plan.maj };
-  C.choisi = cible.id; etat.espace = 'athlete'; jourVu = ''; sauver(); message(`${cle ? 'C’est fait : ton plan se mettra à jour tout seul.' : 'Programme ajouté.'}${recente ? ' Ta VMA, plus récente, est gardée.' : ''}`); aller('/moi/jour'); rafraichir(); return true;
+  C.choisi = cible.id; etat.espace = 'athlete'; jourVu = ''; sauver({ plan: p.maj || new Date().toISOString() }); message(`${cle ? 'C’est fait : ton plan se mettra à jour tout seul.' : 'Programme ajouté.'}${recente ? ' Ta VMA, plus récente, est gardée.' : ''}`); aller('/moi/jour'); rafraichir(); return true;
 }
 
 // ---------- Accueil : la semaine en haut, la séance du jour dessous ----------

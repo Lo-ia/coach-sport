@@ -31,15 +31,15 @@ async function envoyerUneAUne(a, l, suivi = () => {}) {
 const refusees = new Set();   // conflit laissé en attente : on ne repose pas la question avant la prochaine ouverture
 const ratees = new Set(), version = (s, allures) => { try { return `${s.id} ${empreinte(s, allures)}`; } catch { return `${s.id} sans allure`; } };   // refusée par Intervals, ou allure manquante : on réessaie quand la séance ou les allures changent
 
-let enCours = false, encore = false, minuterie, derniereErreur = '';
+let avant = () => Promise.resolve(true), enCours = false, encore = false, minuterie, derniereErreur = '';
 const occupe = () => document.querySelector('dialog[open]') || /\/faire\//.test(location.hash);
 export async function synchroniser() {
   if (enCours) { encore = true; return; } if (!cle.lire() || navigator.onLine === false) return;
-  const travail = etat.coach.athletes.filter((a) => a.auto && a.intervals).map((a) => [a, aEnvoyer(a).filter((s) => !refusees.has(s.id) && !ratees.has(version(s, a.allures)))]).filter(([, l]) => l.length); if (!travail.length) return;
+  const chercher = () => etat.coach.athletes.filter((a) => a.auto && a.intervals).map((a) => [a, aEnvoyer(a).filter((s) => !refusees.has(s.id) && !ratees.has(version(s, a.allures)))]).filter(([, l]) => l.length); if (!chercher().length) return;
   if (occupe()) return planifier(5000);
   enCours = true; encore = false; let ok = 0;
   const agir = async () => {   // un athlète en erreur ne retient pas les suivants, sauf si Intervals ne répond plus
-    let souci = null;
+    if (!(await avant())) { encore = true; return; } const travail = chercher(); let souci = null;   // appareils reliés : on part de la version commune
     for (const [a, l] of travail) try { ok += await envoyerListe(a, l, (s, e, err) => { if (e === 'erreur' && !bloquante(err)) ratees.add(version(s, a.allures)); }); } catch (e) { souci ||= e; if (e.reseau || [401, 429].includes(e.statut)) break; }
     if (souci) throw souci;
   };
@@ -47,7 +47,8 @@ export async function synchroniser() {
   enCours = false; if (ok) dispatchEvent(new Event('montre-a-jour')); if (encore) planifier();
 }
 export function planifier(delai = 1500) { clearTimeout(minuterie); minuterie = setTimeout(synchroniser, delai); }
-export function demarrerSynchro() {
+export function demarrerSynchro(attendre = avant) {
+  avant = attendre;
   addEventListener('appli-enregistree', () => { if (!enCours) { planifier(); } else encore = true; });
   addEventListener('online', () => planifier()); document.addEventListener('visibilitychange', () => { if (!document.hidden) planifier(); }); planifier(2500);
 }

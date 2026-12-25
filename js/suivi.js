@@ -10,17 +10,19 @@ import { changerAllures, dernierTest } from './vma.js';
 import { aujourdhui } from './outils.js';
 
 // ---------- Fichier chiffré (AES-GCM : un fichier modifié par quelqu'un d'autre est refusé) ----------
-const octets = (t) => new TextEncoder().encode(t), ETIQUETTE = octets('coach-sport-plan-1');
+const octets = (t) => new TextEncoder().encode(t), ETIQUETTE = 'coach-sport-plan-1';
 const cleAes = (cle, usage) => crypto.subtle.importKey('raw', versOctets(cle), 'AES-GCM', false, [usage]);
 export const nouvelleCle = () => versTexte(crypto.getRandomValues(new Uint8Array(32)));
 export const lireCle = (t) => /^(?:.*#\/recevoir\/)?([\w-]{43})$/s.exec(String(t || '').trim())?.[1] || null;
 export const nomFichier = async (cle) => `plans/${[...new Uint8Array(await crypto.subtle.digest('SHA-256', octets('nom ' + cle)))].slice(0, 12).map((x) => x.toString(16).padStart(2, '0')).join('')}.txt`;
-export async function chiffrer(paquet, cle) {
-  const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: ETIQUETTE }, await cleAes(cle, 'encrypt'), octets(await coder({ ...paquet, v: 1 }))));
+export async function chiffrerTexte(texte, cle, etiquette) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: octets(etiquette) }, await cleAes(cle, 'encrypt'), octets(texte)));
   const o = new Uint8Array(12 + c.length); o.set(iv); o.set(c, 12); return versTexte(o);
 }
+export async function ouvrirTexte(texte, cle, etiquette) { const o = versOctets(texte.trim()); return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: o.subarray(0, 12), additionalData: octets(etiquette) }, await cleAes(cle, 'decrypt'), o.subarray(12))); }
+export const chiffrer = async (paquet, cle) => chiffrerTexte(await coder({ ...paquet, v: 1 }), cle, ETIQUETTE);
 export async function dechiffrer(texte, cle) {
-  let clair; try { const o = versOctets(texte.trim()); clair = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: o.subarray(0, 12), additionalData: ETIQUETTE }, await cleAes(cle, 'decrypt'), o.subarray(12))); } catch { throw new Error('Ton plan n’a pas pu être ouvert avec ce lien.'); }
+  let clair; try { clair = await ouvrirTexte(texte, cle, ETIQUETTE); } catch { throw new Error('Ton plan n’a pas pu être ouvert avec ce lien.'); }
   const p = verifierPaquet(await decoder(clair)); if (p.type !== 'programme' || !p.maj || !p.seances.length) throw new Error('Ce plan est incomplet.'); return p;
 }
 export async function chercher(cle) {
@@ -30,7 +32,7 @@ export async function chercher(cle) {
 
 // ---------- Ce qui a changé, et ce qu'on ne touche jamais ----------
 const hache = (o) => { const t = JSON.stringify(o); let a = 5381; for (let i = 0; i < t.length; i++) a = ((a * 33) ^ t.charCodeAt(i)) >>> 0; return a.toString(36); };
-const marque = (x) => { const s = verifierSeance(x); return hache([s.sport, s.date, s.heure, s.titre, s.note, s.prioritaire, s.sport === 'course' ? degeler(s.blocs) : s.blocs]); };
+export const marque = (x) => { const s = verifierSeance(x); return hache([s.sport, s.date, s.heure, s.titre, s.note, s.prioritaire, s.sport === 'course' ? degeler(s.blocs) : s.blocs]); };
 // Repères gardés avec l'athlète : l'état du plan à la dernière lecture. Ils disent si une séance a été modifiée ici ou dans le plan.
 export const reperes = (p) => ({ maj: p.maj, allures: hache(p.allures), objectif: hache(p.objectif), base: Object.fromEntries(p.seances.map((s) => [s.id, marque(s)])) });
 const commencee = (s) => !!s.retour?.fait || Object.values(s.retour?.series || {}).some((l) => l?.some((q) => q?.fait));
@@ -62,8 +64,8 @@ export function bilanPlan(b) {
 }
 
 // ---------- À chaque ouverture ----------
-let enCours = false, dernier = 0, rafraichir = () => {}, confirmerSuivi = () => {};
-const occupe = () => !!brouillon?.change || !!document.querySelector('dialog[open]') || /\/(faire|modifier|coach\/(seance|athlete))\//.test(location.hash);
+let enCours = false, dernier = 0, rafraichir = () => {}, confirmerSuivi = () => {}, avant = () => Promise.resolve();
+export const occupe = () => !!brouillon?.change || !!document.querySelector('dialog[open]') || /\/(faire|modifier|coach\/(seance|athlete))\//.test(location.hash);
 // demande : l'utilisateur a appuyé lui-même, il veut une réponse. Renvoie la phrase à montrer.
 export async function actualiser(demande = false) {
   const lu = planSuivi.lire(); if (!lu) return ''; if (enCours) return demande ? 'Vérification déjà en cours.' : ''; if (!athlete(lu.athlete)) { planSuivi.ecrire(null); return ''; }
@@ -75,11 +77,11 @@ export async function actualiser(demande = false) {
     if (a.plan && p.maj <= a.plan.maj) return 'Ton plan est à jour.';
     if (!demande && occupe()) { dernier = 0; setTimeout(verifier, 60000); return ''; }   // jamais pendant une séance ou une saisie
     if (!a.plan) { confirmerSuivi(lu.cle); return ''; }   // sauvegarde d'avant le suivi : on redemande
-    const dit = bilanPlan(appliquer(a, p)); sauver(); rafraichir(); return dit || 'Ton plan est à jour.';
+    const dit = bilanPlan(appliquer(a, p)); sauver({ plan: p.maj }); rafraichir(); return dit || 'Ton plan est à jour.';
   } finally { enCours = false; }
 }
-const verifier = () => actualiser().then((dit) => { if (/^Plan mis/.test(dit)) message(dit); }).catch((e) => console.warn('Plan non vérifié', e));
-export function demarrerSuivi(dessiner, confirmer) {
-  rafraichir = dessiner; confirmerSuivi = confirmer; setTimeout(verifier, 800);
+const verifier = () => avant().then(() => actualiser()).then((dit) => { if (/^Plan mis/.test(dit)) message(dit); }).catch((e) => console.warn('Plan non vérifié', e));
+export function demarrerSuivi(dessiner, confirmer, attendre = avant) {
+  rafraichir = dessiner; confirmerSuivi = confirmer; avant = attendre; setTimeout(verifier, 800);
   addEventListener('online', verifier); document.addEventListener('visibilitychange', () => { if (!document.hidden) verifier(); });
 }

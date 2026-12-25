@@ -3,6 +3,7 @@ import * as coach from './coach.js';
 import * as moi from './athlete.js';
 import { essayer, fenetre, message } from './commun.js';
 import { icone } from './icones.js';
+import { avantMontre, avantPlan, demarrerAppareils } from './appareils.js';
 import { demarrerSynchro } from './synchro.js';
 import { demarrerSuivi } from './suivi.js';
 import { alerte, charger, etat, sauver, surChangement } from './stockage.js';
@@ -36,7 +37,8 @@ function afficher() {
   scrollTo(0, defile);
 }
 charger(); if (alerte) message(alerte, true);
-addEventListener('hashchange', afficher); surChangement(afficher); afficher(); demarrerSynchro(); demarrerSuivi(afficher, essayer((cle) => moi.suivre(cle, afficher)));
+addEventListener('hashchange', afficher); surChangement(afficher); afficher(); demarrerAppareils(afficher); demarrerSynchro(avantMontre); demarrerSuivi(afficher, essayer((cle) => moi.suivre(cle, afficher)), avantPlan);
+addEventListener('appareils-a-jour', () => document.getElementById('appareils')?.replaceWith(coach.carteAppareils()));
 addEventListener('montre-a-jour', () => { if (/^#\/coach\/agenda/.test(location.hash) && !document.querySelector('dialog[open]')) afficher(); });
 // Hors connexion : jamais actif sur le serveur de travail, pour toujours voir les derniers fichiers (sauf ?hors-ligne=1).
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
