@@ -26,7 +26,7 @@ export const paquetRetour = (athlete, seances) => ({ v: 1, type: 'retour', athle
 export function verifierPaquet(p) {
   if (p?.v !== 1) throw new Error('Ce lien vient d’une autre version de l’appli.');
   const t = (x, n) => String(x ?? '').slice(0, n), athlete = { id: t(p.athlete?.id, 40), prenom: t(p.athlete?.prenom, 60) };
-  if (p.type === 'seances' || p.type === 'programme') return { type: p.type, ...(p.type === 'programme' ? { maj: /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(p.maj) ? p.maj : '', objectif: t(p.objectif, 300), tests: verifierTests(p.tests, p.chrono5) } : {}), coach: t(p.coach, 60), du: dateValide(p.du) ? p.du : '', au: dateValide(p.au) ? p.au : '', athlete, allures: completer(verifierAllures(p.allures), verifierTests(p.tests, p.chrono5).at(-1)), seances: (Array.isArray(p.seances) ? p.seances : []).slice(0, 400).map(verifierSeance) };
+  if (p.type === 'seances' || p.type === 'programme') return { type: p.type, maj: /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(p.maj) ? p.maj : '', ...(p.type === 'programme' ? { objectif: t(p.objectif, 300), tests: verifierTests(p.tests, p.chrono5) } : {}), coach: t(p.coach, 60), du: dateValide(p.du) ? p.du : '', au: dateValide(p.au) ? p.au : '', athlete, allures: completer(verifierAllures(p.allures), verifierTests(p.tests, p.chrono5).at(-1)), seances: (Array.isArray(p.seances) ? p.seances : []).slice(0, 400).map(verifierSeance) };
   if (p.type === 'retour') return { type: 'retour', athlete, retours: (Array.isArray(p.retours) ? p.retours : []).slice(0, 400).map((r) => ({ id: t(r.id, 40), date: t(r.date, 10), titre: t(r.titre, 120), retour: verifierRetour(r.retour) })).filter((r) => r.id && r.retour) };
   throw new Error('Lien non reconnu : ferme l’appli, rouvre-la pour la mettre à jour, puis réessaie.');
 }

@@ -53,6 +53,11 @@ export function completer(allures, test) {
 export const geler = (blocs, allures) => blocs.map((b) => ({ ...b, etapes: b.etapes.map((e) => { const f = e.cible?.genre === 'zone' && !e.cible.min && fourchette(e.cible, allures); return f ? { ...e, cible: { ...e.cible, min: Math.round(f[0]), max: Math.round(f[1]) } } : e; }) }));
 export const degeler = (blocs) => blocs.map((b) => ({ ...b, etapes: b.etapes.map((e) => (e.cible?.genre === 'zone' ? { ...e, cible: { genre: 'zone', zone: e.cible.zone } } : e)) }));
 
+// Séances données à quelqu'un d'autre : les zones suivent déjà sa VMA ; une allure écrite en chiffres garde le même pourcentage de VMA. Sans sa VMA : null.
+export function pourUnAutre(blocs, de, a) {
+  const z = ['V', 'T', 'A10', 'A5'].find((k) => +de?.[k] && +a?.[k]); if (!z) return null; const r = a[z] / de[z], x = (v) => Math.round(v * r);
+  return degeler(blocs).map((b) => ({ ...b, etapes: b.etapes.map((e) => (e.cible?.genre === 'allure' ? { ...e, cible: { ...e.cible, min: x(e.cible.min), ...(e.cible.max ? { max: x(e.cible.max) } : {}) } } : e)) }));
+}
 // Fourchette [rapide, lent] en s/km d'une cible, ou null sans allure.
 export function fourchette(cible, allures) {
   if (cible?.genre === 'allure') return [cible.min, cible.max ?? cible.min];

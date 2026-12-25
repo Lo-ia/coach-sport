@@ -10,8 +10,9 @@ import { changerAllures, dernierTest, fenetreVma } from './vma.js';
 import { ecranGuide, quitterGuide } from './guide.js';
 import { icone } from './icones.js';
 import { fusionner, lien, lireLien, paquetRetour } from './partage.js';
+import { appliquerProgramme, chercherProgramme, lireCleAthlete, relire } from './relais.js';
 import { actualiser, chercher, lireCle, reperes } from './suivi.js';
-import { athlete, etat, monEspace, planSuivi, sauver, seance } from './stockage.js';
+import { athlete, etat, monEspace, planSuivi, recu, sauver, seance } from './stockage.js';
 import { JOURS, aujourdhui, dureeTexte, h, id, iso, jourTexte, lireDate, lundiDe, plusJours } from './outils.js';
 
 const aller = (r) => { location.hash = r; };
@@ -32,8 +33,19 @@ function fenetrePlan() {
     a?.plan && h('p', { class: 'aide' }, `Plan du ${quand(a.plan.maj)}.${lu.vu ? ` Vérifié ${quand(lu.vu)}.` : ''}`),
     h('div', { class: 'actions' }, h('button', { onclick: () => { planSuivi.ecrire(null); if (a) { delete a.plan; sauver(); } f.fermer(); message('Mises à jour arrêtées. Tes séances restent là.'); } }, 'Arrêter'), h('button', { class: 'principal', onclick: essayer(async () => { f.fermer(); message(await actualiser(true)); }) }, 'Vérifier maintenant'))]);
 }
+// Lien d'un coach, ouvert une seule fois : les séances sont lues en ligne maintenant, puis à chaque ouverture.
+const changerPersonne = async (p) => { const m = etat.moi; if (!m.athlete || m.athlete.id === p.athlete.id) return true; if (!(await confirmer('Changer de personne ?', `Cet appareil contient les séances de ${m.athlete.prenom}. Le lien est pour ${p.athlete.prenom}. Continuer remplace tout, y compris les séances notées et les étapes de figures.`, 'Remplacer', true))) return false; m.seances = []; etat.progres = {}; return true; };
+async function suivreCoach(cle, rafraichir) {
+  if (monEspace().direct) throw new Error('Sur cet appareil, tes séances viennent déjà de l’espace coach.'); if (recu.lire()?.cle === cle) return message(await relire(true));
+  const p = await chercherProgramme(cle, true); if (!(await changerPersonne(p))) return;
+  appliquerProgramme(etat.moi, p); etat.espace = 'athlete'; jourVu = ''; sauver(); recu.ecrire({ cle, maj: p.maj, vu: new Date().toISOString() }); message('C’est fait : tes séances se mettront à jour toutes seules.'); aller('/moi/jour'); rafraichir();
+}
+function fenetreCoach() {
+  const lu = recu.lire(), f = fenetre('Mise à jour des séances', [h('p', {}, 'Tes séances se mettent à jour toutes seules quand tu ouvres l’appli avec internet. Celles que tu as faites ne bougent pas.'), h('p', { class: 'aide' }, `Programme du ${quand(lu.maj)}. Vérifié ${quand(lu.vu)}.`),
+    h('div', { class: 'actions' }, h('button', { onclick: () => { recu.ecrire(null); f.fermer(); message('Mises à jour arrêtées. Tes séances restent là.'); } }, 'Arrêter'), h('button', { class: 'principal', onclick: essayer(async () => { f.fermer(); message(await relire(true)); }) }, 'Vérifier maintenant'))]);
+}
 export async function recevoir(texte, rafraichir) {
-  const cle = lireCle(texte); if (cle) return suivre(cle, rafraichir);
+  const cle = lireCle(texte); if (cle) return suivre(cle, rafraichir); const coach = lireCleAthlete(texte); if (coach) return suivreCoach(coach, rafraichir);
   const p = await lireLien(texte), n = p.seances?.length, combien = `${n} séance${n > 1 ? 's' : ''}`;
   if (p.type === 'retour') {
     const l = p.retours.map((r) => [etat.coach.seances.find((s) => s.id === r.id && s.athlete === p.athlete.id), r]).filter(([s]) => s); if (!l.length) throw new Error('Ce retour ne correspond à aucune séance de cet appareil. Ouvre-le sur l’appareil du coach.');
@@ -42,7 +54,7 @@ export async function recevoir(texte, rafraichir) {
   if (!n) throw new Error('Ce lien ne contient aucune séance.');
   if (p.type === 'programme') return recevoirProgramme(p, combien, rafraichir);
   const m = etat.moi; if (monEspace().direct) throw new Error('Sur cet appareil, tes séances viennent déjà de l’espace coach.');
-  if (m.athlete && m.athlete.id !== p.athlete.id) { if (!(await confirmer('Changer de personne ?', `Cet appareil contient les séances de ${m.athlete.prenom}. Le lien est pour ${p.athlete.prenom}. Continuer remplace tout, y compris les séances notées et les étapes de figures.`, 'Remplacer', true))) return; m.seances = []; etat.progres = {}; }
+  if (m.athlete && m.athlete.id !== p.athlete.id) { if (!(await changerPersonne(p))) return; recu.ecrire(null); }
   if (JSON.stringify(m.allures) !== JSON.stringify(p.allures)) m.seances.forEach((s) => { if (s.sport === 'course' && (s.date < aujourdhui() || s.retour?.fait)) s.blocs = geler(s.blocs, m.allures); });
   Object.assign(m, { athlete: p.athlete, coach: p.coach, allures: p.allures, seances: fusionner(m.seances, p) }); etat.espace = 'athlete'; jourVu = ''; sauver();
   message(`${combien} ajoutée${n > 1 ? 's' : ''} à ton agenda.`); aller('/moi/jour'); rafraichir();
@@ -93,6 +105,7 @@ export function menu(rafraichir) {
   const E = monEspace(), l = [
     !E.direct && ['envoyer', 'Envoyer mon retour au coach', () => envoyerRetour(E), !E.seances.some((s) => s.retour)], ['coller', 'Coller un lien reçu', () => coller(rafraichir)],
     E.direct && planSuivi.lire()?.athlete === E.athlete.id && ['chrono', 'Mise à jour du plan', fenetrePlan],
+    !E.direct && recu.lire() && ['chrono', 'Mise à jour des séances', fenetreCoach],
     ['agenda', 'Copier dans mon agenda (.ics)', () => { const a = E.seances.filter((s) => s.date >= aujourdhui()); if (!a.length) return message('Aucune séance à venir.', true); telecharger('mes-seances.ics', fichierIcs(a, E.allures, 'Mes entraînements'), 'text/calendar'); }]];
   return l.filter(Boolean);
 }

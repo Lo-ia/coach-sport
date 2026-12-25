@@ -35,7 +35,7 @@ const hache = (o) => { const t = JSON.stringify(o); let a = 5381; for (let i = 0
 export const marque = (x) => { const s = verifierSeance(x); return hache([s.sport, s.date, s.heure, s.titre, s.note, s.prioritaire, s.sport === 'course' ? degeler(s.blocs) : s.blocs]); };
 // Repères gardés avec l'athlète : l'état du plan à la dernière lecture. Ils disent si une séance a été modifiée ici ou dans le plan.
 export const reperes = (p) => ({ maj: p.maj, allures: hache(p.allures), objectif: hache(p.objectif), base: Object.fromEntries(p.seances.map((s) => [s.id, marque(s)])) });
-const commencee = (s) => !!s.retour?.fait || Object.values(s.retour?.series || {}).some((l) => l?.some((q) => q?.fait));
+export const commencee = (s) => !!s.retour?.fait || Object.values(s.retour?.series || {}).some((l) => l?.some((q) => q?.fait));
 export function fusionnerPlan(anciennes, p, base, jour) {
   const ici = new Map(anciennes.map((s) => [s.id, s])), prevues = new Set(p.seances.map((s) => s.id)), bilan = { changees: 0, ajoutees: 0, retirees: 0, gardees: 0, surIntervals: 0 }, avant = (i) => (Object.hasOwn(base, i) ? base[i] : null);
   for (const s of p.seances) {
