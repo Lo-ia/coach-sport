@@ -32,9 +32,10 @@ export function verifierPaquet(p) {
 }
 export const lien = async (paquet, base) => `${base}#/recevoir/${await coder(paquet)}`;
 export const lireLien = async (t) => verifierPaquet(await decoder((/#\/recevoir\/([\w-]+)/.exec(t) || [, t.trim()])[1]));
-// Séances reçues : elles remplacent celles de la même période ; ce que l'athlète a déjà noté est toujours gardé.
+// Séances reçues : elles remplacent celles de la même période ; ce que l'athlète a déjà noté est toujours gardé, et une séance faite reste telle qu'elle a été faite.
 export function fusionner(anciennes, p) {
   const recues = new Map(p.seances.map((s) => [s.id, s])), dedans = (s) => p.du && p.au && s.date >= p.du && s.date <= p.au;
   const gardees = anciennes.filter((s) => !recues.has(s.id) && (s.retour || !dedans(s))), envois = new Map(anciennes.filter((s) => s.intervals).map((s) => [s.id, s.intervals])), notes = new Map(anciennes.filter((s) => s.retour).map((s) => [s.id, s.retour]));
-  return [...gardees, ...p.seances.map((s) => { const x = envois.get(s.id); return { ...s, ...(notes.has(s.id) ? { retour: notes.get(s.id) } : {}), ...(x ? { intervals: x } : {}) }; })].sort((a, b) => a.date.localeCompare(b.date));
+  const faites = new Map(anciennes.filter((s) => s.retour?.fait && s.blocs).map((s) => [s.id, s]));
+  return [...gardees, ...p.seances.map((s) => { if (faites.has(s.id)) return faites.get(s.id); const x = envois.get(s.id); return { ...s, ...(notes.has(s.id) ? { retour: notes.get(s.id) } : {}), ...(x ? { intervals: x } : {}) }; })].sort((a, b) => a.date.localeCompare(b.date));
 }

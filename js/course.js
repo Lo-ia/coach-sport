@@ -12,7 +12,7 @@ export const MARGE = { vite: 4, lent: 3 };   // fourchette affichée autour d'un
 
 export const allureTexte = (s) => { s = Math.round(s); return `${Math.floor(s / 60)}:${deux(s % 60)}`; };
 export function lireAllure(t) { const m = /^\s*(\d{1,2})\s*[:'hm]\s*(\d{2})\s*$/.exec(t || ''); if (!m || +m[2] > 59) return null; const s = +m[1] * 60 + +m[2]; return s >= 120 && s <= 900 ? s : null; }
-export function lireChrono(t) { const p = String(t || '').trim().split(':').map(Number); if (p.length < 2 || p.length > 3 || p.some((x, i) => !Number.isFinite(x) || x < 0 || (i && x > 59))) return null; return p.reduce((a, x) => a * 60 + x, 0); }
+export function lireChrono(t) { const p = String(t || '').trim().split(':').map((x) => (x.trim() ? Number(x) : NaN)); if (p.length < 2 || p.length > 3 || p.some((x, i) => !Number.isFinite(x) || x < 0 || (i && x > 59))) return null; return p.reduce((a, x) => a * 60 + x, 0); }
 
 // ---------- D'un test à la VMA, puis à toutes les allures ----------
 // Formules de Daniels et Gilbert (modèle, pas une mesure). VMA = vitesse tenue 6 minutes à fond : durée moyenne tenue à cette vitesse (Billat et Koralsztein, 1996).
@@ -38,7 +38,7 @@ export function verifierTest(m, s) {
 export function lireDistance(t) { const x = /^\s*(\d+(?:[.,]\d+)?)\s*(km|m)?\s*$/i.exec(t || ''); if (!x) return null; const n = +x[1].replace(',', '.'); return Math.round((x[2] ? x[2].toLowerCase() === 'km' : n <= 100) ? n * 1000 : n); }
 // « 21:24 », « 1:23:45 », « 4 » ou « 4 min », ou une allure : « 3:34/km ».
 export function lireTemps(t, m) {
-  const q = String(t || '').trim().toLowerCase().replace(/['’′]/g, ':').replace(/\s+/g, ''), auKm = /^(\d{1,2}):?(\d{2}):?\/?(?:au)?km$/.exec(q); if (auKm) return m ? Math.round(((+auKm[1] * 60 + +auKm[2]) * m) / 1000) : null;
+  const q = String(t || '').trim().toLowerCase().replace(/['’′]{2}|["“”″]|\s+/g, '').replace(/['’′]/g, ':').replace(/:$/, ''), auKm = /^(\d{1,2}):?(\d{2}):?\/?(?:au)?km$/.exec(q); if (auKm) return m ? Math.round(((+auKm[1] * 60 + +auKm[2]) * m) / 1000) : null;
   const h = /^(\d)h(\d{2})(?::?(\d{2}))?(?:min|m)?$/.exec(q); if (h) return +h[1] * 3600 + +h[2] * 60 + +(h[3] || 0);
   const n = /^(\d{1,3})(?:min|mn|m)?(\d{2})?s?$/.exec(q); if (n && (n[2] === undefined || /m/.test(q))) return +n[1] * 60 + +(n[2] || 0);
   return lireChrono(q);
@@ -108,7 +108,7 @@ export function essentiel(s, allures) {
   const meme = actives.every((x) => JSON.stringify(x.cible) === JSON.stringify(e.cible)), bornes = !meme && actives.map((x) => fourchette(x.cible, allures)), dit = (g) => (g[0] === g[1] ? allureTexte(g[0]) : `${allureTexte(g[0])} à ${allureTexte(g[1])}`);
   const allure = !meme ? (bornes.every(Boolean) ? `${dit([Math.min(...bornes.map((x) => x[0])), Math.max(...bornes.map((x) => x[1]))])}/km` : '') : f ? `${dit(f)}/km` : e.cible.genre === 'effort' ? `effort ${e.cible.niveau} sur 10` : '';
   if (long) return { gros: `${Math.round(long / 60)} min`, allure, recup: '' };
-  const court = !suite && b.fois > 1 && b.etapes.length === 2 && b.etapes.every((x) => x.mesure === 'temps' && x.valeur < 60) && `${e.valeur}/${b.etapes[1].valeur}`;   // « 30/30 »
+  const court = !suite && b.fois > 1 && b.etapes.length === 2 && autre && b.etapes.every((x) => x.mesure === 'temps' && x.valeur < 60) && `${e.valeur}/${autre.valeur}`;   // « 30/30 »
   return { gros: `${n > 1 ? n + ' × ' : ''}${b.fois > 1 ? b.fois + ' × ' : ''}${court || mesure}`, allure, recup: autre && (b.fois > 1 || suite) ? mesureTexte(autre) : '', tour: (!suite && b.fois > 1 && repereTexte(e, allures)) || undefined, entre: pauseTexte(s.blocs.find((x) => x.series > 1 && cle(x) === cle(b)) || {}) || undefined };
 }
 // Profil de la séance, étape par étape : { s: durée, force: 0 à 1, par rapport à la VMA de l'athlète }, pour le petit graphique.

@@ -1,5 +1,5 @@
 // Création et modification d'une séance (espace coach). Le brouillon reste en mémoire si l'on change d'écran avant d'enregistrer.
-import { ZONES, allureTexte, cibleTexte, distanceTexte, lireAllure, mesureTexte, metres, temps, total } from './course.js';
+import { ZONES, allureTexte, cibleTexte, degeler, distanceTexte, lireAllure, mesureTexte, metres, temps, total } from './course.js';
 import { bibliothequeCourse, placer } from './biblio-course.js';
 import { seanceCourse } from './seances-course.js';
 import { FAMILLES, MODELES_MUSCU, basculer, doseDe, dureeMuscu, equivalent, exercice, nomExo } from './muscu.js';
@@ -7,7 +7,7 @@ import { bibliotheque, confirmer, essayer, fenetre, message, ouvrirExercice } fr
 import { athlete, etat, sauver, seance } from './stockage.js';
 import { verifierSeance } from './seances.js';
 import { icone } from './icones.js';
-import { dureeTexte, h, id, jourTexte } from './outils.js';
+import { aujourdhui, dureeTexte, h, id, jourTexte } from './outils.js';
 
 export let brouillon = null;
 export const abandonner = () => { brouillon = null; };
@@ -21,7 +21,12 @@ export function fenetreAjout(a, date, ouvrir, rafraichir) {
   const f = fenetre(`Ajouter le ${jourTexte(date)}`, h('div', { class: 'grands' }, h('button', { onclick: () => { f.fermer(); choisirCourse(a.allures, (q) => { placer(a, q, date, ''); message(`${q.titre} : ${jourTexte(date)}.`); rafraichir(); }); } }, icone('course'), 'Course', h('small', {}, 'Choisir dans la bibliothèque')), h('button', { onclick: () => creer('course') }, icone('course'), 'Course sur mesure', h('small', {}, 'Écrire la séance étape par étape')), h('button', { onclick: () => creer('muscu') }, icone('muscu'), 'Muscu / calisthénie')));
 }
 export function choisirCourse(allures, suite) { const f = fenetre('Choisir une course', bibliothequeCourse({ allures, choisir: (q) => { f.fermer(); suite(q); } }), { large: true }); }
-export function editer(i) { if (brouillon?.s.id !== i) { const s = seance(i); brouillon = s && { neuf: false, change: false, s: structuredClone(s) }; } return brouillon; }
+// Brouillon repris tel quel, sauf si la séance a changé ailleurs entre-temps (remplacée, reçue de nouveau, supprimée).
+const contenu = (s) => JSON.stringify([s.date, s.heure, s.titre, s.note, s.prioritaire, s.blocs]);
+const perime = (s) => (s ? brouillon.origine !== contenu(s) : !brouillon.neuf);
+export function editer(i) { const s = seance(i); if (brouillon?.s.id !== i || perime(s)) brouillon = s && { neuf: false, change: false, origine: contenu(s), s: structuredClone(s) }; return brouillon; }
+// Rappel d'une séance non enregistrée ; « qui » le limite à un athlète.
+export const bandeauBrouillon = (ouvrir, rafraichir, qui = brouillon?.s.athlete) => brouillon?.change && brouillon.s.athlete === qui && !perime(seance(brouillon.s.id)) && h('div', { class: 'bandeau' }, `Séance non enregistrée : « ${brouillon.s.titre || 'sans titre'} ». `, h('button', { onclick: () => ouvrir(brouillon.s.id) }, 'Reprendre'), h('button', { onclick: () => { abandonner(); rafraichir(); } }, 'Abandonner'));
 
 const champ = (nom, e, classe = '') => h('label', { class: 'champ ' + classe }, h('span', {}, nom), e);
 const nombre = (v, min, max, f, nom) => h('input', { type: 'number', inputmode: 'numeric', min, max, value: v, 'aria-label': nom, onchange: (e) => { const x = Math.min(max, Math.max(min, Math.round(+e.target.value || min))); e.target.value = x; f(x); } });
@@ -38,6 +43,7 @@ export function ecranEditeur(retour) {
   const resumeTexte = () => { if (s.sport === 'course') { const t = total(s, a.allures); return `Environ ${dureeTexte(t.s)} · ${distanceTexte(t.m)}`; } const n = s.blocs.reduce((x, b) => x + b.exos.reduce((y, e) => y + e.series, 0), 0); return `Environ ${dureeTexte(dureeMuscu(s))} · ${n} séries`; };
   const enregistrer = essayer(() => {
     if (s.sport === 'muscu') { s.blocs = s.blocs.filter((b) => b.exos.length); if (!s.blocs.length) { s.blocs = [{ nom: 'Bloc 1', exos: [] }]; dessiner(); throw new Error('Ajoute au moins un exercice.'); } }
+    if (s.sport === 'course' && s.date >= aujourdhui() && !seance(s.id)?.retour?.fait) s.blocs = degeler(s.blocs);   // séance manquée puis reportée : elle suit la VMA du moment
     const garde = seance(s.id), propre = { ...s, ...(garde?.retour ? { retour: garde.retour } : {}), ...(garde?.intervals ? { intervals: garde.intervals } : {}), ...verifierSeance({ ...s, titre: s.titre.trim() || (s.sport === 'course' ? 'Course' : 'Musculation') }) }, l = etat.coach.seances, i = l.findIndex((x) => x.id === s.id);
     if (i < 0) l.push(propre); else l[i] = propre; sauver(); brouillon = null; message('Séance enregistrée.'); retour(propre.date);
   });
@@ -61,8 +67,8 @@ export function ecranEditeur(retour) {
       h('div', { class: 'champs' }, champ('Séries', nombre(x.series, 1, 20, maj('series'), 'Séries')), champ('Répétitions ou durée', texte(x.reps, maj('reps'), { maxlength: 40 })), champ('Charge', texte(x.charge, maj('charge'), { maxlength: 40, placeholder: 'ex. 40 kg' })), champ('Reps en réserve', texte(x.rir, maj('rir'), { maxlength: 10 })), champ('Repos (s)', nombre(x.repos, 0, 900, maj('repos'), 'Repos en secondes')), champ('Consigne', texte(x.note, maj('note'), { maxlength: 300 }), 'grand')));
   }
   const bloc = (b, i) => h('section', { class: 'carte bloc' },
-    h('div', { class: 'ligne' }, texte(b.nom, (v) => { b.nom = v; B.change = true; }, { class: 'nombloc', 'aria-label': 'Nom du bloc', maxlength: 60 }), s.sport === 'course' && h('div', { class: 'fois' }, nombre(b.series || 1, 1, 10, (v) => { if (v > 1) { b.series = v; b.pause ??= 180; } else { delete b.series; delete b.pause; } dessiner(); }, 'Nombre de séries'), b.series > 1 ? ' séries de ' : ' série de ', nombre(b.fois, 1, 50, (v) => { b.fois = v; majResume(); }, 'Nombre de répétitions'), ' fois'),
-      b.series > 1 && h('label', { class: 'fois' }, 'pause entre les séries ', choix([...new Set([0, 60, 90, 120, 150, 180, 240, 300, 360, 480, 600, b.pause])].sort((x, y) => x - y).map((v) => [v, v ? mesureTexte({ mesure: 'temps', valeur: v }) : 'aucune']), b.pause, (v) => { b.pause = +v; majResume(); }, 'Pause entre les séries')), outils(s.blocs, i, dessiner, 'le bloc')),
+    h('div', { class: 'ligne' }, texte(b.nom, (v) => { b.nom = v; B.change = true; }, { class: 'nombloc', 'aria-label': 'Nom du bloc', maxlength: 60 }), s.sport === 'course' && h('div', { class: 'fois' }, 'Séries ', nombre(b.series || 1, 1, 10, (v) => { if (v > 1) { b.series = v; b.pause ??= 180; } else { delete b.series; delete b.pause; } dessiner(); }, 'Nombre de séries'), ' Répétitions ', nombre(b.fois, 1, 50, (v) => { b.fois = v; majResume(); }, 'Nombre de répétitions')),
+      b.series > 1 && h('label', { class: 'fois' }, 'Pause entre les séries ', choix([...new Set([0, 60, 90, 120, 150, 180, 240, 300, 360, 480, 600, b.pause])].sort((x, y) => x - y).map((v) => [v, v ? mesureTexte({ mesure: 'temps', valeur: v }) : 'aucune']), b.pause, (v) => { b.pause = +v; majResume(); }, 'Pause entre les séries')), outils(s.blocs, i, dessiner, 'le bloc')),
     s.sport === 'course' ? [b.etapes.map((e, k) => etapeCourse(b, e, k)), h('button', { onclick: () => { b.etapes.push(temps(300, { genre: 'zone', zone: 'E' })); dessiner(); } }, '+ Étape')]
       : [b.exos.map((x, k) => exoMuscu(b, x, k)), h('button', { onclick: () => choisirExo((n) => { b.exos.push(nouvelExo(n)); dessiner(); }) }, '+ Exercice')]);
 

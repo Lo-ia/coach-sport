@@ -21,7 +21,7 @@ export const memeNom = (a, b) => premierMot(a) !== '' && premierMot(a) === premi
 export class Intervals {
   constructor(cle, chercher = (...a) => fetch(...a)) { if (!/^[\x21-\x7e]+$/.test(cle)) throw new Error('Cette clé contient des caractères inattendus : recopie-la depuis Intervals.'); this.auth = 'Basic ' + btoa('API_KEY:' + cle); this.chercher = chercher; }
   async demander(chemin, methode = 'GET', corps) {
-    let r; try { r = await this.chercher(BASE + chemin, { method: methode, headers: { Authorization: this.auth, ...(corps ? { 'Content-Type': 'application/json' } : {}) }, body: corps && JSON.stringify(corps) }); } catch { throw new Error('Intervals ne répond pas : vérifie ta connexion internet.'); }
+    let r; try { r = await this.chercher(BASE + chemin, { method: methode, headers: { Authorization: this.auth, ...(corps ? { 'Content-Type': 'application/json' } : {}) }, body: corps && JSON.stringify(corps) }); } catch { throw Object.assign(new Error('Intervals ne répond pas : vérifie ta connexion internet.'), { reseau: true }); }
     if (!r.ok) throw Object.assign(new Error(MESSAGES[r.status] || `Intervals a répondu « erreur ${r.status} ».`), { statut: r.status });
     return r.json();
   }
@@ -30,13 +30,13 @@ export class Intervals {
   // Séance déjà envoyée : on modifie la même. Si l'appli ne le sait plus (connexion coupée pendant l'envoi, sauvegarde ancienne), on la retrouve par son external_id. Disparue chez Intervals : on la recrée. Rien n'est jamais supprimé.
   // Séance du même jour saisie à la main chez Intervals : même nom, on la reprend ; autre nom, on renvoie { conflit } et rien n'est écrit tant que la personne n'a pas choisi (remplacer ou ajouter).
   async envoyer(athlete, s, allures, { prevues, remplacer, ajouter } = {}) {
-    const e = evenement(s, allures), racine = `/athlete/${encodeURIComponent(athlete)}/events`; let r;
+    const e = evenement(s, allures), partie = empreinte(s, allures), racine = `/athlete/${encodeURIComponent(athlete)}/events`; let r;
     if (s.intervals?.id && s.intervals.athlete === athlete) { try { r = await this.demander(`${racine}/${s.intervals.id}`, 'PUT', e); } catch (x) { if (x.statut !== 404) throw x; } }
     if (!r) {
       const l = [prevues || (await this.prevues(athlete, s.date, s.date))].flat().filter((x) => x?.id), a = remplacer ? { id: remplacer } : l.find((x) => x.external_id === e.external_id) || (!ajouter && dAilleurs(l, s.date).find((x) => !x.external_id && memeNom(x.name, s.titre)));
       if (!a && !ajouter) { const conflit = dAilleurs(l, s.date); if (conflit.length) return { conflit }; }
       r = a ? await this.demander(`${racine}/${a.id}`, 'PUT', e) : await this.demander(racine, 'POST', e); if (prevues) { const i = prevues.findIndex((x) => x.id === (a?.id ?? r.id)), vu = { ...e, id: r.id }; if (i < 0) prevues.push(vu); else prevues[i] = vu; }
     }
-    return { id: r.id, athlete, empreinte: empreinte(s, allures), le: new Date().toISOString() };
+    return { id: r.id, athlete, empreinte: partie, le: new Date().toISOString() };
   }
 }

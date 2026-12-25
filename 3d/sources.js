@@ -5,7 +5,7 @@ export const SOURCES = {
   park2026: { ref: 'Park et coll., 2026', url: doi('10.3390/medicina62071339'), appui: 'Squat barre : plus on descend, plus quadriceps et érecteurs du rachis travaillent ; grand droit et ischio-jambiers mesurés actifs.' },
   lee2026: { ref: 'Lee et coll., 2026', url: doi('10.1371/journal.pone.0354893'), appui: 'Squat barre : quadriceps, ischio-jambiers, mollets et grand fessier mesurés.' },
   alqahtani2026: { ref: 'Alqahtani et Almalki, 2026', url: doi('10.3390/healthcare14213561'), appui: 'Pendant le squat, l’appui au sol reste proche du milieu du pied ; l’aplomb de la barre en est déduit (équilibre).' },
-  frontiers2025_pied: { ref: 'Frontiers in Physiology, 2025', url: doi('10.3389/fphys.2025.1727141'), appui: 'Squat, position des pieds : talons surélevés, cheville plus libre et descente plus basse, quadriceps aussi actifs.' },
+  frontiers2025_pied: { ref: 'Bozkurt et coll., 2025', url: doi('10.3389/fphys.2025.1727141'), appui: 'Squat, position des pieds : talons surélevés, cheville plus libre et descente plus basse, quadriceps aussi actifs.' },
   straub2024: { ref: 'Straub et Powers, 2024', url: 'https://ijspt.org/wp-content/uploads/2024/03/11-Straub.pdf', appui: 'Voir bibliotheque/squat-poids-du-corps.json.' },
   technique_nsca: { ref: 'Manuel technique NSCA', url: 'https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-ebook-with-hkpropel-online-video', appui: 'Consignes d’exécution ; voir bibliotheque/squat-poids-du-corps.json.' },
   stastny2017: { ref: 'Stastny et coll., 2017', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5295722/', appui: 'Développé couché : pectoraux et triceps au même niveau, plus actifs que le deltoïde avant ; biceps stabilisateur.' },

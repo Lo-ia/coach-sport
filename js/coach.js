@@ -1,5 +1,5 @@
 // Espace coach : agenda par athlète, fiches des athlètes, réglages, envoi vers Intervals et vers l'athlète, aide de l'IA.
-import { ZONES, allureTexte, lireAllure, vmaTexte } from './course.js';
+import { ZONES, allureTexte, degeler, lireAllure, vmaTexte } from './course.js';
 import { EFFORTS, agenda, agendaVue, bibliotheque, confirmer, copier, essayer, fenetre, fenetrePartage, message, telecharger } from './commun.js';
 import { detailTexte, fichierIcs } from './agenda.js';
 import { Intervals, etatEnvoi } from './intervals.js';
@@ -9,7 +9,7 @@ import { bibliothequeCourse } from './biblio-course.js';
 import { demande, lireReponse } from './ia.js';
 import { lien, paquetProgramme, paquetSeances } from './partage.js';
 import { athlete, cle, etat, remplacer, sauver, seance, verifierEtat } from './stockage.js';
-import { abandonner, brouillon, ecranEditeur, editer, fenetreAjout } from './editeur.js';
+import { abandonner, bandeauBrouillon, brouillon, ecranEditeur, editer, fenetreAjout } from './editeur.js';
 import { icone } from './icones.js';
 import { aujourdhui, h, id, jourTexte, lundiDe, plusJours } from './outils.js';
 
@@ -30,7 +30,7 @@ export function ecranAgenda(rafraichir) {
   const ajouter = (date) => fenetreAjout(a, date, (i) => aller('/coach/seance/' + i), rafraichir);
   return h('div', {},
     h('div', { class: 'ligne' }, h('select', { 'aria-label': 'Athlète', onchange: (e) => { etat.coach.choisi = e.target.value; sauver(); rafraichir(); } }, etat.coach.athletes.map((x) => h('option', { value: x.id, selected: x.id === a.id }, x.nom))), h('button', { onclick: () => aller('/coach/athlete/' + a.id) }, 'Sa fiche'), h('button', { class: 'principal', onclick: () => fenetreIA(a, du, rafraichir) }, 'Préparer avec l’IA')),
-    brouillon?.change && h('div', { class: 'bandeau' }, `Séance non enregistrée : « ${brouillon.s.titre || 'sans titre'} ». `, h('button', { onclick: () => aller('/coach/seance/' + brouillon.s.id) }, 'Reprendre'), h('button', { onclick: () => { abandonner(); rafraichir(); } }, 'Abandonner')),
+    bandeauBrouillon((i) => aller('/coach/seance/' + i), rafraichir),
     agenda({ seances: etat.coach.seances.filter((s) => s.athlete === a.id), allures: a.allures, ouvrir: (s) => aller('/coach/seance/' + s.id), ajouter, marque: marqueCoach, rafraichir }),
     h('section', { class: 'carte' }, h('h3', {}, `Semaine du ${jourTexte(du)} · ${semaine.length} séance${semaine.length > 1 ? 's' : ''}`), h('div', { class: 'ligne' },
       h('button', { class: 'principal', disabled: !semaine.length, onclick: () => fenetreEnvoi(a, du) }, 'Envoyer à l’athlète'),
@@ -52,7 +52,7 @@ function fenetreCopie(a, l, du, rafraichir) {
   const vers = h('select', {}, etat.coach.athletes.map((x) => h('option', { value: x.id, selected: x.id === a.id }, x.nom))), quand = h('input', { type: 'date', value: plusJours(du, 7) });
   const f = fenetre('Copier la semaine', [h('div', { class: 'champs' }, champ('Vers', vers), champ('Semaine du', quand)), h('p', {}, 'Les séances déjà prévues cette semaine-là restent : la copie s’ajoute.'), h('div', { class: 'actions' }, h('button', { class: 'principal', onclick: essayer(() => {
     if (!quand.value) throw new Error('Choisis une semaine.'); const debut = lundiDe(quand.value), jours = (s) => Math.round((new Date(s.date) - new Date(du)) / 864e5);
-    etat.coach.seances.push(...l.map(({ intervals, retour, ...s }) => ({ ...structuredClone(s), id: id(), athlete: vers.value, date: plusJours(debut, jours(s)) }))); sauver(); etat.coach.choisi = vers.value; agendaVue.jour = debut; f.fermer(); message('Semaine copiée.'); rafraichir();
+    etat.coach.seances.push(...l.map(({ intervals, retour, ...s }) => ({ ...structuredClone(s), ...(s.sport === 'course' ? { blocs: degeler(s.blocs) } : {}), id: id(), athlete: vers.value, date: plusJours(debut, jours(s)) }))); sauver(); etat.coach.choisi = vers.value; agendaVue.jour = debut; f.fermer(); message('Semaine copiée.'); rafraichir();
   }) }, 'Copier'))]);
 }
 
@@ -96,7 +96,7 @@ export function ecranAthlete(i, rafraichir) {
   const lireAllures = () => { const o = {}; for (const [z, l] of Object.entries(cases)) { const v = l.map((c) => { if (!c.value.trim()) return null; const x = lireAllure(c.value), avant = [a.allures[z] ?? []].flat()[l.indexOf(c)]; if (avant && allureTexte(avant) === c.value.trim()) return avant; if (!x) throw new Error(`Allure « ${ZONES[z].nom} » : écris par exemple 4:05.`); return x; }); if (z === 'E') { if (v[0] && v[1]) o.E = [Math.min(...v), Math.max(...v)]; else if (v[0] || v[1]) throw new Error('Allure « Facile » : remplis les deux cases.'); } else if (v[0]) o[z] = v[0]; } return o; };
   const comptes = h('div', { class: 'ligne' }), montrerCompte = () => comptes.replaceChildren(a.intervals ? h('span', { class: 'etiq' }, `Compte ${a.intervals}`) : h('span', {}, 'Pas encore relié.'), h('button', { onclick: essayer(async () => {
     if (!cle.lire()) throw new Error('Relie d’abord ton compte Intervals dans les réglages.'); const l = await new Intervals(cle.lire()).athletes();
-    comptes.replaceChildren(h('select', { 'aria-label': 'Compte Intervals', onchange: (e) => { a.intervals = e.target.value; if (existe) sauver(); montrerCompte(); } }, h('option', { value: a.intervals }, 'Choisir…'), l.map((x) => h('option', { value: x.id }, `${x.name || 'Sans nom'} (${x.id})`)))); }) }, a.intervals ? 'Changer' : 'Choisir son compte'));
+    comptes.replaceChildren(h('select', { 'aria-label': 'Compte Intervals', onchange: (e) => { if (e.target.value !== a.intervals) a.auto = auto.checked = false; a.intervals = e.target.value; if (existe) sauver(); montrerCompte(); } }, h('option', { value: a.intervals }, 'Choisir…'), l.map((x) => h('option', { value: x.id }, `${x.name || 'Sans nom'} (${x.id})`)))); }) }, a.intervals ? 'Changer' : 'Choisir son compte'));
   montrerCompte();
   const retours = existe ? etat.coach.seances.filter((s) => s.athlete === a.id && s.retour).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 10) : [];
   return h('div', {}, h('div', { class: 'ligne' }, h('button', { onclick: () => aller('/coach/athletes') }, '‹ Athlètes'), h('h2', {}, existe ? a.nom : 'Nouvel athlète')),
@@ -105,7 +105,7 @@ export function ecranAthlete(i, rafraichir) {
       h('details', { class: 'consigne plat' }, h('summary', {}, 'Régler une allure à la main'), h('div', { class: 'champs' }, Object.entries(ZONES).map(([z, x]) => champ(`${x.nom} (${x.aide})`, h('span', { class: 'ligne' }, z === 'E' ? [cases.E[0], ' à ', cases.E[1]] : cases[z])))), h('p', {}, h('small', {}, 'En min:s par km. Un nouveau test recalcule tout.')))),
     h('section', { class: 'carte' }, h('h3', {}, 'Montre (Intervals.icu)'), comptes, h('label', { class: 'case' }, auto, 'Mettre la montre à jour toute seule'), h('small', {}, 'Chaque course à venir ajoutée ou modifiée part vers la montre dès qu’il y a internet. Active-le sur un seul appareil : celui où tu changes les séances. L’athlète doit t’avoir accepté comme coach sur Intervals.icu et y avoir relié sa montre.')),
     retours.length > 0 && h('section', { class: 'carte' }, h('h3', {}, 'Derniers retours'), retours.map((s) => h('p', {}, h('b', {}, `${jourTexte(s.date)} : ${s.titre}`), h('br'), `Effort ${s.retour.effort ?? '?'}/10${EFFORTS[s.retour.effort] ? ` (${EFFORTS[s.retour.effort].toLowerCase()})` : ''}, douleur ${s.retour.douleur ?? '?'}/10${s.retour.commentaire ? ` : « ${s.retour.commentaire} »` : ''}`))),
-    h('div', { class: 'barre' }, existe && h('button', { class: 'danger', onclick: async () => { const n = etat.coach.seances.filter((s) => s.athlete === a.id).length; if (!(await confirmer(`Retirer ${a.nom} ?`, `Sa fiche et ses ${n} séances seront effacées de cet appareil. C’est définitif. Rien n’est effacé chez Intervals.`, 'Retirer', true))) return; etat.coach.athletes = etat.coach.athletes.filter((x) => x.id !== a.id); etat.coach.seances = etat.coach.seances.filter((s) => s.athlete !== a.id); sauver(); aller('/coach/athletes'); } }, 'Retirer'),
+    h('div', { class: 'barre' }, existe && h('button', { class: 'danger', onclick: async () => { const n = etat.coach.seances.filter((s) => s.athlete === a.id).length; if (!(await confirmer(`Retirer ${a.nom} ?`, `Sa fiche et ses ${n} séances seront effacées de cet appareil. C’est définitif. Rien n’est effacé chez Intervals.`, 'Retirer', true))) return; if (brouillon?.s.athlete === a.id) abandonner(); etat.coach.athletes = etat.coach.athletes.filter((x) => x.id !== a.id); etat.coach.seances = etat.coach.seances.filter((s) => s.athlete !== a.id); sauver(); aller('/coach/athletes'); } }, 'Retirer'),
       existe?.moi && h('button', { onclick: essayer(async () => { const l = etat.coach.seances.filter((s) => s.athlete === a.id && s.date >= plusJours(aujourdhui(), -7)); if (!l.length) throw new Error('Aucune séance à passer.'); fenetrePartage('Ouvrir sur un autre appareil', `Ouvre ce lien sur ton autre appareil : tes ${l.length} séances s’y ajoutent. Ce que tu as déjà noté ici n’est pas copié.`, await lien(paquetProgramme(a, l), base()), 'Mon programme'); }) }, 'Ouvrir sur un autre appareil'),
       h('button', { class: 'principal', onclick: essayer(() => { if (!nom.value.trim()) throw new Error('Indique au moins un prénom.'); const allures = lireAllures(), change = JSON.stringify(allures) !== JSON.stringify(a.allures), b = change && changerAllures(a, allures); Object.assign(a, { nom: nom.value.trim(), objectif: objectif.value.trim(), notes: notes.value.trim(), moi: moi.checked }); if (a.moi) etat.coach.athletes.forEach((x) => { if (x !== a) x.moi = false; }); if (!existe) { etat.coach.athletes.push(a); nouvelAthlete = null; } etat.coach.choisi = a.id; sauver(); message(['Fiche enregistrée', b && bilanTexte(b)].filter(Boolean).join('. ') + '.'); aller('/coach/agenda'); }) }, 'Enregistrer')));
 }

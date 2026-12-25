@@ -124,6 +124,6 @@ export function reglage(blocs, quoi, sens = 0) {
 // Un test ou une course : ce que l'athlète connaît déjà (durée ou distance), pour préremplir le calcul de VMA. null sinon.
 export function resultatAttendu(x) {
   if (x.sport === 'muscu' || !/^(test|course)\b/i.test(x.titre)) return null;
-  const b = x.blocs.filter((q) => q.fois === 1).flatMap((q) => q.etapes).filter((e) => ['zone', 'allure', 'effort'].includes(e.cible.genre)); if (b.length !== 1 || b[0].cible.zone === 'E') return null;
+  const b = x.blocs.filter((q) => q.fois === 1 && !(q.series > 1)).flatMap((q) => q.etapes).filter((e) => ['zone', 'allure', 'effort'].includes(e.cible.genre)); if (b.length !== 1 || b[0].cible.zone === 'E') return null;
   return b[0].mesure === 'temps' ? { s: b[0].valeur } : { m: b[0].valeur };
 }

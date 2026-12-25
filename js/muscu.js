@@ -51,7 +51,7 @@ export function derniereFois(seances, s, exo, n) {
 // Durée estimée : 4 s par répétition (ou la durée tenue), plus le repos, plus 6 min d'échauffement. Un ordre de grandeur, pas une mesure.
 export function dureeMuscu(seance) {
   let s = 360;
-  for (const b of seance.blocs) for (const x of b.exos) { const n = (String(x.reps).match(/\d+/g) || ['10']).map(Number), v = Math.max(...n), tenu = /s\b/i.test(x.reps), cotes = /(côté|jambe|bras)/i.test(x.reps) ? 2 : 1; s += (x.series || 1) * ((tenu ? v : v * 4) * cotes + (x.repos ?? 90)); }
+  for (const b of seance.blocs) for (const x of b.exos) { const n = (String(x.reps).match(/\d+/g) || ['10']).map(Number), v = Math.max(...n), cotes = /(côté|jambe|bras)/i.test(x.reps) ? 2 : 1; s += (x.series || 1) * ((tenu(x) ? v : v * 4) * cotes + (x.repos ?? 90)); }
   return Math.round(s);
 }
 

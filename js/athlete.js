@@ -4,9 +4,9 @@ import { blocsVus, equivalent, exercice, familleDe, nomExo } from './muscu.js';
 import { EFFORTS, agenda, agendaVue, bibliotheque, cleCourse, confirmer, derouleCourse, essayer, fenetre, fenetrePartage, graphique, message, ouvrirExercice, telecharger, vignette } from './commun.js';
 import { dureeSeance, fichierIcs } from './agenda.js';
 import { bibliothequeCourse, placer } from './biblio-course.js';
-import { choisirCourse, ecranEditeur, editer, fenetreAjout } from './editeur.js';
+import { bandeauBrouillon, choisirCourse, ecranEditeur, editer, fenetreAjout } from './editeur.js';
 import { resultatAttendu } from './seances-course.js';
-import { changerAllures, fenetreVma } from './vma.js';
+import { changerAllures, dernierTest, fenetreVma } from './vma.js';
 import { ecranGuide, quitterGuide } from './guide.js';
 import { icone } from './icones.js';
 import { fusionner, lien, lireLien, paquetRetour } from './partage.js';
@@ -38,10 +38,11 @@ export async function recevoir(texte, rafraichir) {
 async function recevoirProgramme(p, combien, rafraichir) {
   const C = etat.coach, autre = C.athletes.find((a) => a.moi), a = C.athletes.find((x) => x.id === p.athlete.id) || autre;
   if (!(await confirmer('Ajouter ce programme ?', `${combien}, du ${jourTexte(p.du)} au ${jourTexte(p.au)}. ${a ? 'Tes séances prévues sur cette période sont remplacées ; celles déjà notées sont gardées.' : 'Tu pourras tout modifier dans l’espace coach.'}${etat.moi.seances.length ? ' Les séances reçues d’un autre coach ne s’afficheront plus.' : ''}`, 'Ajouter'))) return;
-  const cible = a || { id: p.athlete.id || id(), notes: '', intervals: '' }; Object.assign(cible, { nom: p.athlete.prenom || cible.nom || 'Moi', objectif: p.objectif, tests: p.tests, moi: true }); if (a) changerAllures(a, p.allures); else cible.allures = p.allures;
+  const cible = a || { id: p.athlete.id || id(), notes: '', intervals: '' }; const recente = a && (dernierTest(a)?.le || '') > (p.tests.at(-1)?.le || '');   // un test noté ici après la création du lien : il garde la main
+  Object.assign(cible, { nom: p.athlete.prenom || cible.nom || 'Moi', objectif: p.objectif, moi: true }); if (!recente) { cible.tests = p.tests; if (a) changerAllures(a, p.allures); else cible.allures = p.allures; }
   if (!a) C.athletes.push(cible); C.athletes.forEach((x) => { if (x !== cible) x.moi = false; });
   C.seances = [...C.seances.filter((s) => s.athlete !== cible.id), ...fusionner(C.seances.filter((s) => s.athlete === cible.id), p).map((s) => ({ ...s, athlete: cible.id }))];
-  C.choisi = cible.id; etat.espace = 'athlete'; jourVu = ''; sauver(); message('Programme ajouté.'); aller('/moi/jour'); rafraichir();
+  C.choisi = cible.id; etat.espace = 'athlete'; jourVu = ''; sauver(); message(`Programme ajouté.${recente ? ' Ta VMA, plus récente, est gardée.' : ''}`); aller('/moi/jour'); rafraichir();
 }
 
 // ---------- Accueil : la semaine en haut, la séance du jour dessous ----------
@@ -70,7 +71,7 @@ export function ecranJour(rafraichir) {
   }
   const bande = h('div', { class: 'bande' }, semaines.map((d0) => h('div', { class: 'sept' }, JOURS.map((nom, i) => { const d = plusJours(d0, i), b = h('button', { class: d === j ? 'cejour' : '', 'aria-label': jourTexte(d), onclick: () => montrer(d) }, h('small', {}, nom[0].toUpperCase()), h('b', {}, lireDate(d).getDate()), h('span', { class: 'points-jour' }, l.filter((s) => s.date === d).map((s) => h('i', { class: s.sport + (s.retour?.fait ? ' fait' : '') })))); boutons.set(d, b); return b; }))));
   montrer(boutons.has(jourVu) ? jourVu : j); requestAnimationFrame(() => { bande.scrollLeft = bande.clientWidth * Math.max(0, semaines.indexOf(lundiDe(jourVu))); });
-  return h('div', { class: 'accueil-jour' }, h('div', { class: 'titre-jour' }, h('div', {}, sous, titre), reste > 0 && h('span', { class: 'compte' }, h('b', {}, `J-${reste}`), h('small', {}, 'course'))), bande, contenu);
+  return h('div', { class: 'accueil-jour' }, enAttente(E, rafraichir), h('div', { class: 'titre-jour' }, h('div', {}, sous, titre), reste > 0 && h('span', { class: 'compte' }, h('b', {}, `J-${reste}`), h('small', {}, 'course'))), bande, contenu);
 }
 
 // Actions rares, rangées dans le menu.
@@ -82,7 +83,8 @@ export function menu(rafraichir) {
 }
 const envoyerRetour = essayer(async (E) => { const l = E.seances.filter((s) => s.retour && s.date >= plusJours(aujourdhui(), -28)); fenetrePartage('Envoyer mon retour', `${l.length} séance${l.length > 1 ? 's' : ''} notée${l.length > 1 ? 's' : ''} sur 4 semaines : efforts, douleurs, commentaires et charges. Pour ton coach seulement.`, await lien(paquetRetour(E.athlete, l), location.href.split('#')[0]), 'Mon retour de séances'); });
 
-export function ecranAgenda(rafraichir) { const E = monEspace(); return agenda({ seances: E.seances, allures: E.allures, ouvrir: (s) => aller('/moi/seance/' + s.id), marque, rafraichir, ajouter: E.direct ? (date) => fenetreAjout(athlete(E.athlete.id), date, (i) => aller('/moi/modifier/' + i), rafraichir) : undefined }); }
+const enAttente = (E, rafraichir) => E.direct && bandeauBrouillon((i) => aller('/moi/modifier/' + i), rafraichir, E.athlete.id);
+export function ecranAgenda(rafraichir) { const E = monEspace(); return h('div', {}, enAttente(E, rafraichir), agenda({ seances: E.seances, allures: E.allures, ouvrir: (s) => aller('/moi/seance/' + s.id), marque, rafraichir, ajouter: E.direct ? (date) => fenetreAjout(athlete(E.athlete.id), date, (i) => aller('/moi/modifier/' + i), rafraichir) : undefined })); }
 export const ecranExercices = () => { const E = monEspace(); return bibliotheque(null, () => bibliothequeCourse(E.direct ? { a: athlete(E.athlete.id), fini: (s) => { jourVu = s.date; aller('/moi/jour'); } } : { allures: E.allures })); };
 export function ecranModifier(i) { return monEspace().direct && editer(i) ? ecranEditeur((date) => { if (date) jourVu = agendaVue.jour = date; aller(seance(i) ? '/moi/seance/' + i : '/moi/jour'); }) : h('p', { class: 'vide' }, 'Séance introuvable.'); }
 
