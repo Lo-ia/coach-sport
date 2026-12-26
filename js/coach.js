@@ -7,6 +7,8 @@ import { arreter, etatAppareils, mettreEnCommun, relies } from './appareils.js';
 import { avantDepot, creerLien, dernierDepot, deposer, etatDepot, lienAthlete, verifierJeton } from './relais.js';
 import { aEnvoyer, envoyerListe } from './synchro.js';
 import { bilanTexte, changerAllures, dernierTest, fenetreVma, tableauAllures, testTexte } from './vma.js';
+import { lireCle } from './suivi.js';
+import { recevoir } from './athlete.js';
 import { bibliothequeCourse, fenetrePlacer } from './biblio-course.js';
 import { bibliothequeKine } from './kine.js';
 import { demande, lireReponse } from './ia.js';
@@ -130,17 +132,33 @@ export function ecranAthlete(i, rafraichir) {
 }
 
 // ---------- Réglages ----------
+// L'état se lit d'un coup d'oeil : ✓ en ordre, ✗ à faire, … en cours.
+const constat = (signe, titre, texte, plus = {}) => h('p', { class: `constat ${{ '✓': 'bon', '✗': 'faux' }[signe] || ''}`, ...plus }, h('b', { 'aria-hidden': 'true' }, signe), h('span', {}, h('b', {}, titre), texte && h('small', {}, texte)));
+let essaiCle = { k: '', signe: '…', texte: '' };   // la clé enregistrée est revérifiée auprès d'Intervals à l'ouverture des réglages
+const constatCle = () => (cle.lire() ? constat(essaiCle.signe, 'Clé Intervals', essaiCle.texte, { 'data-cle': '' }) : constat('✗', 'Clé Intervals', 'Manquante sur cet appareil.', { 'data-cle': '' }));
+const montrerCle = () => document.querySelectorAll('[data-cle]').forEach((x) => x.replaceWith(constatCle()));
+const noterCle = (k, signe, texte) => { essaiCle = { k, signe, texte }; montrerCle(); };
+const cleBonne = (k, l) => noterCle(k, '✓', `Acceptée par Intervals. Comptes visibles : ${l.map((x) => x.name || x.id).join(', ')}.`);
+async function verifierCle() {
+  const k = cle.lire(); if (!k) return; if (essaiCle.k !== k) essaiCle = { k, signe: '…', texte: 'Vérification…' };
+  try { const l = await new Intervals(k).athletes(); if (cle.lire() === k) cleBonne(k, l); } catch (e) { if (cle.lire() === k) noterCle(k, e.reseau ? '…' : '✗', e.statut === 401 ? 'Refusée par Intervals : ce n’est pas la clé actuelle. Recopie celle qui s’affiche dans Intervals.' : e.message); }
+}
+const quand = (d) => { const x = new Date(d); return Number.isNaN(+x) ? '' : `${jourTexte(iso(x))} à ${x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`; };
 // Mêmes données sur le PC et le téléphone.
 export function carteAppareils() {
-  const e = etatAppareils(), vu = e.vu && new Date(e.vu), refaire = () => document.getElementById('appareils')?.replaceWith(carteAppareils());
-  const texte = !e.lien ? 'Pour retrouver les mêmes séances et les mêmes athlètes partout, ouvre ton lien personnel sur chaque appareil, puis enregistre ta clé Intervals au-dessus.' : !e.cle ? 'Il manque ta clé Intervals : enregistre-la au-dessus, ici et sur ton autre appareil.' : e.arret ? 'Arrêté sur cet appareil. Tes données restent là, mais ne suivent plus.' : 'Tes séances et tes athlètes sont les mêmes sur chaque appareil où tu as ouvert ton lien personnel et enregistré ta clé.';
-  return h('section', { class: 'carte', id: 'appareils' }, h('h3', {}, 'PC et téléphone'), h('p', {}, texte), relies() && h('p', { class: 'aide' }, e.souci ? `Pas à jour : ${e.souci}` : vu ? `✓ Relié. À jour ${jourTexte(iso(vu))} à ${vu.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : 'Première mise en commun…'),
+  const e = etatAppareils(), refaire = () => document.getElementById('appareils')?.replaceWith(carteAppareils());
+  const manque = [!e.lien && 'ton lien personnel', !e.cle && 'ta clé Intervals'].filter(Boolean).join(' et '), collage = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Colle ton lien personnel ici', 'aria-label': 'Lien personnel' });
+  const suivreIci = essayer(async () => { const t = collage.value.trim(); if (!t) throw new Error('Colle d’abord ton lien personnel.'); if (!lireCle(t)) throw new Error('Ce n’est pas ton lien personnel : recopie-le en entier.'); await recevoir(t, () => {}); etat.espace = 'coach'; sauver(); aller('/coach/reglages'); });
+  const echange = manque ? constat('✗', 'Échange', `Impossible tant qu’il manque ${manque}.`) : e.arret ? constat('✗', 'Échange', 'Arrêté sur cet appareil. Tes données restent là, mais ne suivent plus.') : e.souci ? constat('✗', 'Échange', `Pas à jour. ${e.souci}`) : e.vu ? constat('✓', 'Échange', `À jour ${quand(e.vu)}.`) : constat('…', 'Échange', 'Première mise en commun…');
+  const autre = !manque && !e.arret && !e.souci && e.vu && (e.autre ? constat('✓', 'Autre appareil', quand(e.autre.le) ? `Dernier envoi reçu : ${quand(e.autre.le)}.` : 'Trouvé.') : constat('✗', 'Autre appareil', 'Aucun trouvé. Ouvre l’appli dessus, avec le même lien et la même clé.'));
+  return h('section', { class: 'carte', id: 'appareils' }, h('h3', {}, 'PC et téléphone'), h('p', {}, manque ? `Cet appareil n’est pas relié : il manque ${manque}.` : 'Les quatre lignes doivent être cochées, ici et sur ton autre appareil.'),
+    constat(e.lien ? '✓' : '✗', 'Lien personnel', e.lien ? 'Enregistré sur cet appareil.' : 'Manquant sur cet appareil.'), !e.lien && h('div', { class: 'ligne' }, collage, h('button', { class: 'principal', onclick: suivreIci }, 'Enregistrer le lien')), constatCle(), echange, autre,
     e.lien && e.cle && h('div', { class: 'ligne' }, relies() && h('button', { onclick: essayer(async () => { if ((await mettreEnCommun(true)).reporte) throw new Error('Réessaie dans un instant.'); message('Tes appareils sont à jour.'); }) }, 'Mettre à jour maintenant'), h('button', { onclick: () => { arreter(!e.arret); refaire(); } }, e.arret ? 'Relier cet appareil' : 'Arrêter ici')));
 }
 // Un seul lien par athlète, mis à jour tout seul.
 function carteEnvoi(rafraichir) {
   const r = cleEnvoi.lire(), saisie = h('input', { type: 'password', autocomplete: 'off', placeholder: r.jeton ? 'Clé enregistrée sur cet appareil' : 'Colle ta clé GitHub ici' });
-  return h('section', { class: 'carte' }, h('h3', {}, 'Mise à jour chez tes athlètes'), h('p', {}, r.jeton ? '✓ Activé sur cet appareil. Dans l’agenda d’un athlète : « Envoyer à l’athlète », puis « Créer son lien ».' : 'Avec une clé GitHub, chaque athlète ouvre un seul lien, puis son appli suit tes changements. Ses séances sont déposées chiffrées : illisibles sans son lien.'),
+  return h('section', { class: 'carte' }, h('h3', {}, 'Mise à jour chez tes athlètes'), constat(r.jeton ? '✓' : '…', 'Clé GitHub', `${r.jeton ? 'Enregistrée sur cet appareil.' : 'Facultative.'} Elle ne sert pas à relier tes appareils.`), h('p', {}, r.jeton ? 'Dans l’agenda d’un athlète : « Envoyer à l’athlète », puis « Créer son lien ».' : 'Avec une clé GitHub, chaque athlète ouvre un seul lien, puis son appli suit tes changements. Ses séances sont déposées chiffrées : illisibles sans son lien.'),
     h('div', { class: 'ligne' }, saisie, h('button', { class: r.jeton ? '' : 'principal', onclick: essayer(async () => { const jeton = saisie.value.trim(); if (!jeton) throw new Error('Colle d’abord ta clé GitHub.'); await verifierJeton(jeton); cleEnvoi.ecrire({ ...cleEnvoi.lire(), jeton }); message('Activé : tes athlètes peuvent suivre tes changements.'); rafraichir(); }) }, 'Vérifier et enregistrer'),
       r.jeton && h('button', { onclick: () => { cleEnvoi.ecrire(null); message('Clé retirée de cet appareil.'); rafraichir(); } }, 'Retirer la clé')));
 }
@@ -153,13 +171,13 @@ function fenetreRestaurer(v, ecartees, rafraichir) {
 }
 export function ecranReglages(rafraichir) {
   const nom = h('input', { type: 'text', value: etat.coach.nom, maxlength: 60, onchange: (e) => { etat.coach.nom = e.target.value.trim(); sauver(); message('Enregistré.'); } }), saisie = h('input', { type: 'password', autocomplete: 'off', placeholder: cle.lire() ? 'Clé enregistrée sur cet appareil' : 'Colle ta clé ici' }), etatCle = h('p');
-  const fichier = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: essayer(async (e) => { const x = e.target.files[0]; e.target.value = ''; if (!x) return; let o; try { o = JSON.parse(await x.text()); } catch { throw new Error('Ce fichier n’est pas une sauvegarde de l’appli.'); } const v = verifierEtat(o), n = verifierEtat.ecartees; fenetreRestaurer(v, n, rafraichir); }) });
+  const fichier = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: essayer(async (e) => { const x = e.target.files[0]; e.target.value = ''; if (!x) return; let o; try { o = JSON.parse(await x.text()); } catch { throw new Error('Ce fichier n’est pas une sauvegarde de l’appli.'); } const v = verifierEtat(o), n = verifierEtat.ecartees; fenetreRestaurer(v, n, rafraichir); }) }); verifierCle();
   return h('div', {}, h('h2', {}, 'Réglages'),
     h('section', { class: 'carte champs' }, champ('Ton prénom (vu par tes athlètes)', nom)),
-    h('section', { class: 'carte' }, h('h3', {}, 'Compte Intervals.icu'), h('p', {}, 'Ta clé se trouve sur Intervals.icu, dans Settings, partie « Developer Settings ». Elle reste sur cet appareil et n’est envoyée qu’à Intervals. Ne l’enregistre pas sur un ordinateur partagé.'), h('div', { class: 'ligne' }, saisie,
-      h('button', { class: 'principal', onclick: essayer(async () => { const k = saisie.value.trim() || cle.lire(); if (!k) throw new Error('Colle d’abord ta clé.'); etatCle.textContent = 'Vérification…'; try { const l = await new Intervals(k).athletes(); cle.ecrire(k); saisie.value = ''; if (relies()) mettreEnCommun().catch(() => {}); etatCle.textContent = `✓ Relié. Comptes visibles : ${l.map((x) => x.name || x.id).join(', ')}.`; } catch (e) { etatCle.textContent = ''; throw e; } }) }, 'Vérifier et enregistrer'),
+    h('section', { class: 'carte' }, h('h3', {}, 'Compte Intervals.icu'), constatCle(), h('p', {}, 'Ta clé se trouve sur Intervals.icu, dans Settings, partie « Developer Settings ». Elle reste sur cet appareil et n’est envoyée qu’à Intervals. Ne l’enregistre pas sur un ordinateur partagé.'), h('div', { class: 'ligne' }, saisie,
+      h('button', { class: 'principal', onclick: essayer(async () => { const k = saisie.value.trim() || cle.lire(); if (!k) throw new Error('Colle d’abord ta clé.'); etatCle.textContent = 'Vérification…'; try { const l = await new Intervals(k).athletes(); cle.ecrire(k); saisie.value = ''; etatCle.textContent = ''; cleBonne(k, l); if (relies()) mettreEnCommun().catch(() => {}); message('Clé acceptée et enregistrée.'); rafraichir(); } catch (e) { etatCle.textContent = ''; throw e; } }) }, 'Vérifier et enregistrer'),
       cle.lire() && h('button', { onclick: () => { cle.ecrire(''); message('Clé retirée de cet appareil.'); rafraichir(); } }, 'Retirer la clé')), etatCle),
-    carteAppareils(), carteEnvoi(rafraichir),
+    carteAppareils(), carteEnvoi(rafraichir),   // les deux premières cartes suffisent pour relier ses appareils
     h('section', { class: 'carte' }, h('h3', {}, 'Sauvegarde'), h('p', {}, 'Tout est gardé dans ce navigateur. Fais une sauvegarde de temps en temps. Tes clés et les liens de tes athlètes ne sont jamais dedans.'), h('div', { class: 'ligne' }, h('button', { onclick: () => telecharger(`appli-sport-${aujourdhui()}.json`, sauvegarde(), 'application/json') }, 'Enregistrer une sauvegarde'), h('button', { onclick: () => fichier.click() }, 'Restaurer'), fichier)));
 }
 export const ecranBibliotheque = (rafraichir) => {

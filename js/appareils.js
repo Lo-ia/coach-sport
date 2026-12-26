@@ -111,10 +111,10 @@ async function lireNotes(api, compte, nom, siens) {
   return new Map([...noms].map((r) => [r, lireRangement(l, nom + r)]));
 }
 function lireRangement(toutes, nom) {
-  const notes = new Map(), morceaux = new Map(), l = toutes.filter((x) => String(x.external_id || '').startsWith(nom) && /^\d+$/.test(x.external_id.slice(nom.length)));
+  const notes = new Map(), morceaux = new Map(), maj = toutes.map((x) => (String(x.external_id || '').startsWith(nom) ? String(x.updated || '') : '')).sort().at(-1) || '', l = toutes.filter((x) => String(x.external_id || '').startsWith(nom) && /^\d+$/.test(x.external_id.slice(nom.length)));
   for (const x of l) { const n = +x.external_id.slice(nom.length); if (notes.has(n)) continue; notes.set(n, x.id); const m = /cs1:([\w-]{8}):(\d+):(\d+):([\w-]*)/.exec(x.description || ''); if (m) morceaux.set(n, { envoi: m[1], sur: +m[2], entier: m[4].length === +m[3], texte: m[4] }); }
-  if (!notes.size) return { notes, texte: '' }; const un = morceaux.get(0), suite = un ? Array.from({ length: un.sur }, (_, n) => morceaux.get(n)) : [];
-  return suite.length && suite.every((m) => m?.entier && m.envoi === un.envoi && m.sur === un.sur) ? { notes, texte: suite.map((m) => m.texte).join(''), envoi: un.envoi } : { notes, texte: '', envoi: un?.envoi, partiel: true };
+  if (!notes.size) return { notes, texte: '', maj: '' }; const un = morceaux.get(0), suite = un ? Array.from({ length: un.sur }, (_, n) => morceaux.get(n)) : [];
+  return suite.length && suite.every((m) => m?.entier && m.envoi === un.envoi && m.sur === un.sur) ? { notes, maj, texte: suite.map((m) => m.texte).join(''), envoi: un.envoi } : { notes, maj, texte: '', envoi: un?.envoi, partiel: true };
 }
 async function ecrireNotes(api, compte, nom, notes, texte, envoi, taille) {
   const sur = Math.ceil(texte.length / taille);
@@ -128,6 +128,7 @@ async function echanger(demande) {
   const k = await cleCommune(), nom = `coach-sport-${versTexte((await empreinte('note ' + k)).slice(0, 6))}-`, api = new Intervals(cle.lire()), siens = miens(); let envoi = '', ou = siens[0], attentes = 0, recu = false;
   for (let tour = 0; tour < 8; tour++) {
     let lu; try { lu = await lireNotes(api, compteLu, nom, siens); } catch (e) { const moi = etat.coach.athletes.find((a) => a.moi)?.intervals; if (compteLu === '0' && moi && [403, 404].includes(e.statut)) { compteLu = moi; continue; } throw e; }
+    const autres = [...lu].filter(([i, x]) => x.notes.size && !siens.includes(i)).map(([, x]) => x.maj).sort(); appareils.ecrire({ ...appareils.lire(), autre: autres.length ? { le: autres.at(-1) } : null });   // pour dire si un autre appareil a déjà écrit, et quand
     const coupee = !!envoi && lu.get(ou).partiel && lu.get(ou).envoi === envoi, vues = appareils.lire().coupees || [], cours = [...lu].filter(([i, x]) => x.partiel && !siens.includes(i)).map(([i, x]) => i + (x.envoi || '')).filter((x) => !vues.includes(x));
     if (coupee) reduire(); else if (cours.length) { if (attentes < 3) { attentes++; tour--; await pause(2500); continue; } appareils.ecrire({ ...appareils.lire(), coupees: [...vues, ...cours].slice(-20) }); }   // notre note est revenue coupée ; ou un autre appareil est en train d'écrire : on l'attend un peu, une seule fois
     const lues = []; let souci = null; for (const [i, x] of lu) if (x.texte) try { lues.push({ i, envoi: x.envoi, ...(await ouvrirNotes(x.texte, k)) }); } catch (e) { if (!e.abimee) throw e; souci = e; }
@@ -136,7 +137,8 @@ async function echanger(demande) {
     for (const x of lues) if (x !== neuve && !neuve.parents.includes(x.envoi)) fiches = fusionnerFiches(x.fiches, fiches);   // écrite sans avoir vu l'autre : on réunit les deux
     const moi = lues.find((x) => x.moi)?.moi || '', suivi = planSuivi.lire()?.athlete; if (seul && moi && suivi && moi !== suivi) return { reporte: true };   // premier branchement : attend que rien ne soit ouvert
     const r = integrer(neuve ? { moi, fiches } : null, neuve?.fiches, seul); recu ||= r.recu; if (r.change) rafraichir();
-    if (!r.aEcrire && !coupee) return seul ? { recu, reporte: true } : { recu };   // relu à l'identique : c'est bien enregistré
+    const signale = siens.some((i) => lu.get(i).notes.size);   // chaque appareil écrit au moins une fois, même sans rien de nouveau : l'autre sait ainsi qu'il est relié
+    if (!r.aEcrire && !coupee && signale) return seul ? { recu, reporte: true } : { recu };   // relu à l'identique : c'est bien enregistré
     if (!coupee) ou = siens.find((i) => !lues.some((y) => y.i === i)) || lues.findLast((y) => siens.includes(y.i)).i;   // jamais sur notre version complète la plus récente
     envoi = versTexte(crypto.getRandomValues(new Uint8Array(6))); const texte = await chiffrerTexte(await coder({ ...r.paquet, n: (neuve?.n || 0) + 1, parents: lues.map((x) => x.envoi) }), k, ETIQUETTE);
     try { await ecrireNotes(api, compteLu, nom + ou, lu.get(ou).notes, texte, envoi, TAILLES[rang()]); } catch (e) { if (!TROP.includes(e.statut)) throw e; reduire(); }
@@ -148,7 +150,7 @@ function reduire() { const t = rang() + 1; if (t >= TAILLES.length) { appareils.
 
 // ---------- Quand ----------
 let rafraichir = () => {}, enCours = null, minuterie = 0, aJour = false, dernier = 0, souci = '', aPartir = true, essaye = 0, geste = 0;   // aPartir : quelque chose a changé ici et n'est pas encore envoyé
-export const etatAppareils = () => { const R = appareils.lire(); return { lien: !!(planSuivi.lire()?.cle || R.cle), cle: !!cle.lire(), arret: !!R.arret, vu: R.vu || '', souci }; };
+export const etatAppareils = () => { const R = appareils.lire(); return { lien: !!(planSuivi.lire()?.cle || R.cle), cle: !!cle.lire(), arret: !!R.arret, vu: R.vu || '', autre: R.autre || null, souci }; };
 // Même marque sur tous les appareils reliés entre eux ; rien si celui-ci ne l'est pas.
 export const groupe = async () => (relies() ? versTexte((await empreinte('groupe ' + (await cleCommune()))).slice(0, 9)) : '');
 export const relies = () => { const e = etatAppareils(); return e.lien && e.cle && !e.arret; };
