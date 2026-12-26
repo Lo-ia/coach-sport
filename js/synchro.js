@@ -38,13 +38,14 @@ export async function synchroniser() {
   if (enCours) { encore = true; return; } if (!cle.lire() || navigator.onLine === false) return;
   const chercher = () => etat.coach.athletes.filter((a) => a.auto && a.intervals).map((a) => [a, aEnvoyer(a).filter((s) => !refusees.has(s.id) && !ratees.has(version(s, a.allures)))]).filter(([, l]) => l.length); if (!chercher().length) return;
   if (occupe()) return planifier(5000);
-  enCours = true; encore = false; let ok = 0;
+  enCours = true; encore = false; let ok = 0, ko = 0, choix = 0, premiere = null;
   const agir = async () => {   // un athlète en erreur ne retient pas les suivants, sauf si Intervals ne répond plus
     if (!(await avant())) { encore = true; return; } const travail = chercher(); let souci = null;   // appareils reliés : on part de la version commune
-    for (const [a, l] of travail) try { ok += await envoyerListe(a, l, (s, e, err) => { if (e === 'erreur' && !bloquante(err)) ratees.add(version(s, a.allures)); }); } catch (e) { souci ||= e; if (e.reseau || [401, 429].includes(e.statut)) break; }
-    if (souci) throw souci;
+    for (const [a, l] of travail) try { ok += await envoyerListe(a, l, (s, e, err) => { if (e === 'attente') choix++; if (e !== 'erreur') return; ko++; premiere ||= err; if (!bloquante(err)) ratees.add(version(s, a.allures)); }); if (premiere && (premiere.reseau || [401, 429].includes(premiere.statut))) break; } catch (e) { souci ||= e; if (e.reseau || [401, 429].includes(e.statut)) break; }
+    souci ||= premiere; if (souci) throw souci;
   };
-  try { if (navigator.locks) await navigator.locks.request('coach-sport-montre', { ifAvailable: true }, (v) => v && agir()); else await agir(); derniereErreur = ''; if (ok) message(`Montre à jour : ${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}.`); } catch (e) { if (e.message !== derniereErreur) message(`Montre pas à jour. ${e.message}`, true); derniereErreur = e.message; }
+  const restees = (dedans) => etat.coach.athletes.filter((a) => a.auto && a.intervals).flatMap((a) => aEnvoyer(a).filter((s) => dedans(s, a)).map((s) => nomSeance(s, a.allures)));   // cette fois ou avant : la montre n'est pas à jour tant qu'il en reste
+  try { if (navigator.locks) await navigator.locks.request('coach-sport-montre', { ifAvailable: true }, (v) => v && agir()); else await agir(); derniereErreur = ''; const reste = ok ? restees((s, a) => ratees.has(version(s, a.allures))) : []; choix = ok ? restees((s) => refusees.has(s.id)).length : 0; if (reste.length) message(`${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}, mais ${reste.length} toujours pas sur la montre : ${reste.slice(0, 3).map((x) => `« ${x} »`).join(', ')}${reste.length > 3 ? '…' : ''}. Pour réessayer : agenda, « Envoyer les courses à la montre ».`, true); else if (ok) message(choix ? `${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}, ${choix} encore à choisir.` : `Montre à jour : ${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}.`); } catch (e) { const dit = `${ok ? `${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}, mais la montre n’est pas à jour` : 'Montre pas à jour'}${ko > 1 ? ` (${ko} en échec)` : ''}. ${e.message}`; if (ok || e.message !== derniereErreur) message(dit, true); derniereErreur = e.message; if (e.reseau || e.statut === 429) planifier(120000); }
   enCours = false; if (ok) dispatchEvent(new Event('montre-a-jour')); if (encore) planifier();
 }
 export function planifier(delai = 1500) { clearTimeout(minuterie); minuterie = setTimeout(synchroniser, delai); }

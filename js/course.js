@@ -38,9 +38,9 @@ export function verifierTest(m, s) {
 export function lireDistance(t) { const x = /^\s*(\d+(?:[.,]\d+)?)\s*(km|m)?\s*$/i.exec(t || ''); if (!x) return null; const n = +x[1].replace(',', '.'); return Math.round((x[2] ? x[2].toLowerCase() === 'km' : n <= 100) ? n * 1000 : n); }
 // « 21:24 », « 1:23:45 », « 4 » ou « 4 min », ou une allure : « 3:34/km ».
 export function lireTemps(t, m) {
-  const q = String(t || '').trim().toLowerCase().replace(/['’′]{2}|["“”″]|\s+/g, '').replace(/['’′]/g, ':').replace(/:$/, ''), auKm = /^(\d{1,2}):?(\d{2}):?\/?(?:au)?km$/.exec(q); if (auKm) return m ? Math.round(((+auKm[1] * 60 + +auKm[2]) * m) / 1000) : null;
-  const h = /^(\d)h(\d{2})(?::?(\d{2}))?(?:min|m)?$/.exec(q); if (h) return +h[1] * 3600 + +h[2] * 60 + +(h[3] || 0);
-  const n = /^(\d{1,3})(?:min|mn|m)?(\d{2})?s?$/.exec(q); if (n && (n[2] === undefined || /m/.test(q))) return +n[1] * 60 + +(n[2] || 0);
+  const q = String(t || '').trim().toLowerCase().replace(/['’′]{2}|["“”″]|\s+/g, '').replace(/['’′]/g, ':').replace(/:$/, ''), auKm = /^(\d{1,2}):?(\d{2}):?\/?(?:au)?km$/.exec(q); if (auKm) return m && +auKm[2] < 60 ? Math.round(((+auKm[1] * 60 + +auKm[2]) * m) / 1000) : null;
+  const h = /^(\d)h(\d{2})(?::?(\d{2}))?(?:min|m)?$/.exec(q); if (h) return +h[2] > 59 || +(h[3] || 0) > 59 ? null : +h[1] * 3600 + +h[2] * 60 + +(h[3] || 0);
+  const n = /^(\d{1,3})(?:min|mn|m)?(\d{2})?s?$/.exec(q); if (n && (n[2] === undefined || /m/.test(q))) return +(n[2] || 0) > 59 ? null : +n[1] * 60 + +(n[2] || 0);
   return lireChrono(q);
 }
 // Zones absentes (fiche ou lien d'avant la VMA) : calculées depuis le dernier test, sinon depuis l'allure 5 km. Ce qui a été réglé à la main ne bouge pas.
@@ -145,11 +145,13 @@ export function profil(s, allures) {
 
 // ---------- Texte Intervals.icu ----------
 // « m » = minutes et « mtr » = mètres ; le nombre de répétitions est sur le titre du bloc ; « Press lap » attend un appui.
+// Une consigne se met avant la durée ; un effort y est écrit en lettres, car un chiffre serait lu comme une durée ou une intensité.
+const CHIFFRES = ['', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix'];
 function etapeIntervals(e, allures) {
   const v = e.mesure === 'distance' ? `${e.valeur}mtr` : e.valeur % 60 ? `${e.valeur}s` : `${e.valeur / 60}m`, f = fourchette(e.cible, allures);
   if (e.cible?.genre === 'zone' && !f) throw new Error(`Allure « ${ZONES[e.cible.zone].nom} » manquante pour cet athlète.`);
   const c = f ? ` ${f[0] === f[1] ? allureTexte(f[0]) : `${allureTexte(f[0])}-${allureTexte(f[1])}`}/km Pace` : e.cible?.genre === 'fc' ? ` Z${e.cible.zone} HR` : '';
-  return `- ${v}${c}${e.lap ? ' Press lap' : ''}`;
+  return `- ${e.cible?.genre === 'effort' ? `Effort ${CHIFFRES[e.cible.niveau]} sur dix ` : ''}${v}${c}${e.lap ? ' Press lap' : ''}`;
 }
 const titreBloc = (n) => (n || 'Bloc').replace(/\d+\s*[x×]\s*/gi, '').replace(/[\r\n]+/g, ' ').replace(/^[\s\-–—]+/, '').trim() || 'Bloc';   // un « 3x » dans le nom serait lu comme des répétitions
 export const texteIntervals = (seance, allures) => deplier(seance.blocs).map((b) => [`${titreBloc(b.nom)} ${b.fois || 1}x`, ...b.etapes.map((e) => etapeIntervals(e, allures))].join('\n')).join('\n\n');

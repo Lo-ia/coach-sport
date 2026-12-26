@@ -1,14 +1,14 @@
 // Point d'entrée : choix de l'espace, navigation, écrans.
 import * as coach from './coach.js';
 import * as moi from './athlete.js';
-import { essayer, fenetre, message } from './commun.js';
+import { confirmer, essayer, fenetre, message, telecharger } from './commun.js';
 import { icone } from './icones.js';
 import { avantMontre, avantPlan, demarrerAppareils } from './appareils.js';
 import { demarrerRelais } from './relais.js';
 import { demarrerSynchro } from './synchro.js';
 import { demarrerSuivi } from './suivi.js';
-import { alerte, charger, etat, sauver, surChangement } from './stockage.js';
-import { h } from './outils.js';
+import { alerte, bloque, charger, debloquer, donneesAbimees, etat, sauver, surChangement } from './stockage.js';
+import { aujourdhui, h } from './outils.js';
 
 const MENUS = { coach: [['agenda', 'Agenda'], ['athletes', 'Athlètes'], ['exercices', 'Exercices'], ['reglages', 'Réglages']], moi: [['jour', 'Séances'], ['agenda', 'Agenda'], ['exercices', 'Exercices']] };
 const ECRANS = {
@@ -16,7 +16,7 @@ const ECRANS = {
   moi: { jour: () => moi.ecranJour(afficher), agenda: () => moi.ecranAgenda(afficher), exercices: moi.ecranExercices, seance: (i) => moi.ecranSeance(i, afficher), faire: (i) => moi.ecranFaire(i, afficher), modifier: moi.ecranModifier },
 };
 const racine = document.getElementById('appli');
-const choisirEspace = (e) => { etat.espace = e; sauver(); location.hash = e === 'coach' ? '/coach/agenda' : '/moi/jour'; };
+const choisirEspace = essayer((e) => { etat.espace = e; sauver(); location.hash = e === 'coach' ? '/coach/agenda' : '/moi/jour'; });
 const bienvenue = () => h('main', { class: 'choix' }, h('h1', {}, 'Coach sport'), h('div', { class: 'grands' }, h('button', { onclick: () => choisirEspace('coach') }, 'Entraîner', h('small', {}, 'Je prépare des séances')), h('button', { onclick: () => choisirEspace('athlete') }, 'M’entraîner', h('small', {}, 'Je suis mes séances'))));
 
 // Menu « … » : changer d'espace, et les actions rares.
@@ -37,8 +37,16 @@ function afficher() {
   affiche = cle; racine.replaceChildren(...page);
   scrollTo(0, defile);
 }
-charger(); if (alerte) message(alerte, true);
-addEventListener('hashchange', afficher); surChangement(afficher); afficher(); demarrerAppareils(afficher); demarrerSynchro(avantMontre); demarrerRelais(afficher, avantMontre); demarrerSuivi(afficher, essayer((cle) => moi.suivre(cle, afficher)), avantPlan);
+// Données illisibles à l'ouverture : la personne peut les enregistrer dans un fichier, pour qu'on les répare.
+let secours = null;
+const fenetreSecours = () => { if (secours || !donneesAbimees()) return; secours = fenetre('Des données à mettre à l’abri', [h('p', {}, alerte), h('p', { class: 'aide' }, 'Enregistre-les dans un fichier et garde-le : il permet de les réparer.'), h('button', { class: 'principal geant', onclick: async () => {
+  telecharger(`appli-sport-a-reparer-${aujourdhui()}.json`, donneesAbimees(), 'application/json');
+  // Seul exemplaire : on ne libère la place que si la personne a bien vu le fichier.
+  if (bloque) { if (!(await confirmer('Le fichier est bien enregistré ?', 'Vérifie qu’il est dans tes téléchargements. Ensuite l’appli repart de zéro, et ces données ne seront plus que dans le fichier.', 'Oui, je l’ai', true))) return; debloquer(); }
+  secours?.fermer(); message('Garde bien ce fichier.'); } }, 'Enregistrer le fichier')], { fermee: () => { secours = null; } }); };
+addEventListener('enregistrement-bloque', fenetreSecours);
+charger();
+addEventListener('hashchange', afficher); surChangement(afficher); afficher(); if (alerte) fenetreSecours(); demarrerAppareils(afficher); demarrerSynchro(avantMontre); demarrerRelais(afficher, avantMontre); demarrerSuivi(afficher, essayer((cle) => moi.suivre(cle, afficher)), avantPlan);
 addEventListener('appareils-a-jour', () => document.getElementById('appareils')?.replaceWith(coach.carteAppareils()));
 addEventListener('montre-a-jour', () => { if (/^#\/coach\/agenda/.test(location.hash) && !document.querySelector('dialog[open]')) afficher(); });
 // Hors connexion : jamais actif sur le serveur de travail, pour toujours voir les derniers fichiers (sauf ?hors-ligne=1).

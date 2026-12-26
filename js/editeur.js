@@ -2,7 +2,7 @@
 import { ZONES, allureTexte, cibleTexte, degeler, distanceTexte, lireAllure, mesureTexte, metres, nomSeance, temps, total } from './course.js';
 import { bibliothequeCourse, placer } from './biblio-course.js';
 import { seanceCourse } from './seances-course.js';
-import { FAMILLES, MODELES_MUSCU, basculer, dureeMuscu, equivalent, exercice, familleDe, nomExo, prescrire } from './muscu.js';
+import { FAMILLES, MODELES_MUSCU, basculer, dureeMuscu, equivalent, exercice, familleDe, nomExo, prescrire, recaler } from './muscu.js';
 import { SEANCES_KINE, bibliothequeKine, contenuKine } from './kine.js';
 import { bibliotheque, confirmer, essayer, fenetre, message, ouvrirExercice } from './commun.js';
 import { athlete, etat, sauver, seance } from './stockage.js';
@@ -45,7 +45,7 @@ export function ecranEditeur(retour) {
   const enregistrer = essayer(() => {
     if (s.sport === 'muscu') { s.blocs = s.blocs.filter((b) => b.exos.length); if (!s.blocs.length) { s.blocs = [{ nom: 'Bloc 1', exos: [] }]; dessiner(); throw new Error('Ajoute au moins un exercice.'); } }
     if (s.sport === 'course' && s.date >= aujourdhui() && !seance(s.id)?.retour?.fait) s.blocs = degeler(s.blocs);   // séance manquée puis reportée : elle suit la VMA du moment
-    const garde = seance(s.id), propre = { ...s, ...(garde?.retour ? { retour: garde.retour } : {}), ...(garde?.intervals ? { intervals: garde.intervals } : {}), ...verifierSeance({ ...s, titre: s.titre.trim() || (s.sport === 'course' ? 'Course' : 'Musculation') }) }, l = etat.coach.seances, i = l.findIndex((x) => x.id === s.id);
+    const garde = seance(s.id), v = verifierSeance({ ...s, titre: s.titre.trim() || (s.sport === 'course' ? 'Course' : 'Musculation') }), propre = { ...s, ...(garde?.retour ? { retour: recaler(garde.retour, garde, v) } : {}), ...(garde?.intervals ? { intervals: garde.intervals } : {}), ...v }, l = etat.coach.seances, i = l.findIndex((x) => x.id === s.id);
     if (i < 0) l.push(propre); else l[i] = propre; sauver(); brouillon = null; message('Séance enregistrée.'); retour(propre.date);
   });
 

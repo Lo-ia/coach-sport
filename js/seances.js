@@ -3,6 +3,7 @@ import { ZONES, lireChrono, replier, verifierTest } from './course.js';
 import { exercice } from './muscu.js';
 import { dateValide, heureValide, id } from './outils.js';
 
+export const MAX_SEANCES = 1000;   // au plus dans un programme ; au-delà on refuse, on ne coupe jamais en silence
 const texte = (v, max = 200) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, max) : '');
 const nombre = (v, min, max, quoi) => { const n = Number(v); if (!Number.isFinite(n) || n < min || n > max) throw new Error(`${quoi} : valeur « ${texte(v, 20)} » hors limites (${min} à ${max}).`); return Math.round(n); };
 const liste = (v, max, quoi) => { if (!Array.isArray(v) || !v.length) throw new Error(`${quoi} : liste vide ou absente.`); if (v.length > max) throw new Error(`${quoi} : trop d'éléments (${v.length}).`); return v; };
@@ -34,8 +35,17 @@ export function verifierSeance(s) {
 const borne = (v, min, max) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.min(max, Math.max(min, Number(v))));
 export function verifierRetour(r) {
   if (!r || typeof r !== 'object') return null;
-  const series = {}; for (const [k, l] of Object.entries(r.series || {}).slice(0, 60)) if (/^\d+\.\d+$/.test(k) && Array.isArray(l)) series[k] = l.slice(0, 20).map((q) => (q ? { reps: texte(q.reps, 12), charge: texte(q.charge, 12), fait: !!q.fait } : null));
+  const series = {}; for (const [k, l] of Object.entries(r.series || {}).slice(0, 700)) if (/^\d+\.\d+$/.test(k) && Array.isArray(l)) series[k] = l.slice(0, 20).map((q) => (q ? { reps: texte(q.reps, 12), charge: texte(q.charge, 12), fait: !!q.fait, ...(q.exo ? { exo: texte(q.exo, 80) } : {}) } : null));   // 30 blocs de 20 exercices, plus les séries d'exercices retirés depuis
   return { fait: !!r.fait, le: texte(r.le, 30), effort: borne(r.effort, 0, 10), douleur: borne(r.douleur, 0, 10), commentaire: texte(r.commentaire, 1000), series, version: r.version === 'salle' || r.version === 'calisthenie' ? r.version : '' };
+}
+export const commencee = (s) => !!s.retour?.fait || Object.values(s.retour?.series || {}).some((l) => l?.some((q) => q?.fait));
+// Un retour reçu remplace-t-il celui qu'on a ? Jamais un plus ancien, jamais une séance faite par une séance commencée.
+export const retourPlusRecent = (neuf, ancien) => !ancien || (ancien.fait && !neuf.fait ? false : (neuf.fait && !ancien.fait) || (neuf.le || '') >= (ancien.le || ''));
+// Bilan rempli pendant qu'il changeait ailleurs (autre onglet, autre appareil). avant : à l'ouverture ; ici : maintenant. Ce que la personne n'a pas touché reste comme il est maintenant, et deux commentaires différents sont gardés.
+export function bilanNote(avant, ici, saisi) {
+  const o = { ...ici }; for (const [k, v] of Object.entries(saisi)) if ((v || null) !== (avant[k] || null)) o[k] = v;
+  const [a, b, c] = [avant, ici, saisi].map((x) => x.commentaire || ''); if (b && b !== a && c !== a && !c.includes(b)) o.commentaire = [b, c].filter(Boolean).join('\n').slice(0, 1000);
+  o.effort ??= saisi.effort; o.douleur ??= saisi.douleur; return o;
 }
 const dixieme = (x) => Math.round(x * 10) / 10;
 export function verifierAllures(a) {

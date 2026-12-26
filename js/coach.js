@@ -4,14 +4,15 @@ import { EFFORTS, agenda, agendaVue, bibliotheque, confirmer, copier, essayer, f
 import { detailTexte, fichierIcs } from './agenda.js';
 import { Intervals, etatEnvoi } from './intervals.js';
 import { arreter, etatAppareils, mettreEnCommun, relies } from './appareils.js';
-import { creerLien, dernierDepot, deposer, etatDepot, lienAthlete, verifierJeton } from './relais.js';
+import { avantDepot, creerLien, dernierDepot, deposer, etatDepot, lienAthlete, verifierJeton } from './relais.js';
 import { aEnvoyer, envoyerListe } from './synchro.js';
 import { bilanTexte, changerAllures, dernierTest, fenetreVma, tableauAllures, testTexte } from './vma.js';
 import { bibliothequeCourse, fenetrePlacer } from './biblio-course.js';
 import { bibliothequeKine } from './kine.js';
 import { demande, lireReponse } from './ia.js';
 import { lien, paquetProgramme, paquetSeances } from './partage.js';
-import { athlete, cle, cleEnvoi, etat, remplacer, sauver, seance, verifierEtat } from './stockage.js';
+import { ajouterManquants, athlete, cle, cleEnvoi, etat, remplacer, sauvegarde, sauver, seance, verifierEtat } from './stockage.js';
+import { verifierSeance } from './seances.js';
 import { abandonner, bandeauBrouillon, brouillon, ecranEditeur, editer, fenetreAjout } from './editeur.js';
 import { icone } from './icones.js';
 import { aujourdhui, h, id, iso, jourTexte, lundiDe, plusJours } from './outils.js';
@@ -52,7 +53,11 @@ function fenetreEnvoi(a, du) {
   if (cleEnvoi.lire().jeton) {
     const le = dernierDepot(a), fait = etatDepot(a) === 'fait';
     corps.append(h('p', {}, a.lien ? `${fait ? '✓ À jour' : 'Envoi en attente'}${le ? `. Dernier envoi : ${jourTexte(iso(new Date(le)))} à ${new Date(le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}.` : 'Un seul lien, à ouvrir une fois. Ensuite, chaque changement que tu fais arrive tout seul.'), h('div', { class: 'grands' },
-      a.lien ? [h('button', { class: 'principal', onclick: partager }, 'Son lien'), !fait && h('button', { onclick: essayer(async () => { await deposer(a); f.fermer(); message('Programme envoyé.'); }) }, 'Envoyer maintenant'), h('button', { onclick: async () => { if (!(await confirmer(`Arrêter pour ${a.nom} ?`, 'Ses séances restent dans son appli, mais ne suivront plus tes changements. Pour reprendre, il faudra lui envoyer un nouveau lien.', 'Arrêter', true))) return; const x = athlete(a.id); if (x) { delete x.lien; sauver(); } f.fermer(); message('Mises à jour arrêtées.'); } }, 'Arrêter les mises à jour')]
+      a.lien ? [h('button', { class: 'principal', onclick: partager }, 'Son lien'), !fait && h('button', { onclick: essayer(async () => {
+        f.fermer(); message('Envoi du programme…');   // fenêtre fermée d'abord : les appareils reliés ne se mettent en commun que si rien n'est ouvert
+        if (!(await avantDepot())) throw new Error('Réessaie dans un instant.'); a = athlete(a.id); if (!a?.lien) throw new Error('Les mises à jour ont été arrêtées depuis un autre appareil.');
+        try { if (!(await deposer(a))) throw new Error('Les mises à jour ont été arrêtées depuis un autre appareil.'); } catch (e) { if (!e.conflit) throw e; const q = new Date(e.conflit); if (!(await confirmer('Remplacer la version en ligne ?', `Un autre appareil a envoyé le programme de ${a.nom} le ${jourTexte(iso(q))} à ${q.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Remplacer met à la place celui de cet appareil : vérifie d’abord qu’il est bien à jour.`, 'Remplacer', true))) return; await deposer(a, { remplacer: true }); }
+        message('Programme envoyé.'); }) }, 'Envoyer maintenant'), h('button', { onclick: async () => { if (!(await confirmer(`Arrêter pour ${a.nom} ?`, 'Ses séances restent dans son appli, mais ne suivront plus tes changements. Pour reprendre, il faudra lui envoyer un nouveau lien.', 'Arrêter', true))) return; const x = athlete(a.id); if (x) { delete x.lien; sauver(); } f.fermer(); message('Mises à jour arrêtées.'); } }, 'Arrêter les mises à jour')]
         : h('button', { class: 'principal', onclick: essayer(async () => { await creerLien(a); a = athlete(a.id); partager(); }) }, 'Créer son lien')), h('p', { class: 'aide' }, 'Ou un lien simple, sans mise à jour :'));
   }
   corps.append(h('p', {}, `À partir du ${jourTexte(du)} :`), h('div', { class: 'grands' }, [[1, 'Cette semaine'], [2, '2 semaines'], [4, '4 semaines']].map(([n, t]) => h('button', { onclick: () => partir(n) }, t))));
@@ -65,7 +70,8 @@ function fenetreCopie(a, l, du, rafraichir) {
     if (!quand.value) throw new Error('Choisis une semaine.'); const debut = lundiDe(quand.value), jours = (s) => Math.round((new Date(s.date) - new Date(du)) / 864e5);
     const copies = quoi.value === 'tout' ? deLa(a, du, '9999-12-31') : l; if (vers.value === a.id && debut === du) throw new Error('Choisis une autre semaine ou une autre personne.');
     const cible = athlete(vers.value), blocs = (s) => (s.sport !== 'course' ? s.blocs : cible.id === a.id ? degeler(s.blocs) : pourUnAutre(s.blocs, a.allures, cible.allures)); if (copies.some((s) => !blocs(s))) throw new Error(`Note d’abord la VMA de ${cible.nom} dans sa fiche : les allures seront calculées avec.`);
-    etat.coach.seances.push(...copies.map(({ intervals, retour, ...s }) => ({ ...structuredClone(s), blocs: structuredClone(blocs(s)), id: id(), athlete: vers.value, date: plusJours(debut, jours(s)) }))); sauver(); etat.coach.choisi = vers.value; agendaVue.jour = debut; f.fermer(); const citent = cible.id === a.id ? [] : copies.filter((s) => /\d:\d\d/.test(`${s.titre} ${s.note}`)).map((s) => `« ${nomSeance(s, a.allures)} » (${jourTexte(s.date)})`); message(`${copies.length} séance${copies.length > 1 ? 's' : ''} copiée${copies.length > 1 ? 's' : ''}.${citent.length ? ` À relire, le texte cite un temps ou une allure : ${citent.slice(0, 4).join(', ')}.` : ''}`); rafraichir();
+    const neuves = copies.map((s) => { try { return { ...verifierSeance({ ...s, blocs: structuredClone(blocs(s)), id: id(), date: plusJours(debut, jours(s)) }), athlete: vers.value }; } catch (e) { throw new Error(`« ${nomSeance(s, a.allures)} » (${jourTexte(s.date)}) ne peut pas être copiée pour ${cible.nom}. ${e.message} Rien n’a été copié.`); } });
+    etat.coach.seances.push(...neuves); sauver(); etat.coach.choisi = vers.value; agendaVue.jour = debut; f.fermer(); const citent = cible.id === a.id ? [] : copies.filter((s) => /\d:\d\d/.test(`${s.titre} ${s.note}`)).map((s) => `« ${nomSeance(s, a.allures)} » (${jourTexte(s.date)})`); message(`${copies.length} séance${copies.length > 1 ? 's' : ''} copiée${copies.length > 1 ? 's' : ''}.${citent.length ? ` À relire, le texte cite un temps ou une allure : ${citent.slice(0, 4).join(', ')}.` : ''}`); rafraichir();
   }) }, 'Copier'))]);
 }
 
@@ -138,16 +144,23 @@ function carteEnvoi(rafraichir) {
     h('div', { class: 'ligne' }, saisie, h('button', { class: r.jeton ? '' : 'principal', onclick: essayer(async () => { const jeton = saisie.value.trim(); if (!jeton) throw new Error('Colle d’abord ta clé GitHub.'); await verifierJeton(jeton); cleEnvoi.ecrire({ ...cleEnvoi.lire(), jeton }); message('Activé : tes athlètes peuvent suivre tes changements.'); rafraichir(); }) }, 'Vérifier et enregistrer'),
       r.jeton && h('button', { onclick: () => { cleEnvoi.ecrire(null); message('Clé retirée de cet appareil.'); rafraichir(); } }, 'Retirer la clé')));
 }
+// Restaurer : retrouver ce qui manque (rien d'autre ne bouge), ou revenir en arrière.
+function fenetreRestaurer(v, ecartees, rafraichir) {
+  const { lien: suivi, cle: k } = etatAppareils(), partout = suivi && k, s = (n) => (n > 1 ? 's' : ''), athletes = v.coach.athletes.length, seances = v.coach.seances.length + v.moi.seances.length;
+  const f = fenetre('Restaurer une sauvegarde', [h('p', {}, `Elle contient ${athletes} athlète${s(athletes)} et ${seances} séance${s(seances)}${ecartees ? `, sans compter ${ecartees} illisible${s(ecartees)}` : ''}.`), h('div', { class: 'grands' },
+    h('button', { class: 'principal', onclick: essayer(() => { const b = ajouterManquants(v); f.fermer(); const l = [b.athletes && `${b.athletes} athlète${s(b.athletes)}`, b.seances && `${b.seances} séance${s(b.seances)}`, b.notes && `les notes de ${b.notes} séance${s(b.notes)}`].filter(Boolean); message(l.length ? `Retrouvé : ${l.join(', ')}.` : 'Rien ne manquait.'); rafraichir(); }) }, 'Retrouver ce qui manque', h('small', {}, 'Ce qui est déjà là ne change pas')),
+    h('button', { onclick: essayer(async () => { if (!(await confirmer('Tout remplacer ?', `Tes séances, tes notes et tes allures reviennent à l’état de la sauvegarde${partout ? ', sur cet appareil et sur tes autres appareils reliés' : ''}. Ce qui a changé depuis est perdu${partout ? ', sauf les séances ajoutées depuis, qui restent' : ''}${etat.coach.athletes.some((a) => a.lien) ? ', et tes athlètes recevront ces anciennes séances' : ''}.`, 'Tout remplacer', true))) return; remplacer(v); f.fermer(); message('Sauvegarde restaurée.'); rafraichir(); }) }, 'Tout remplacer', h('small', {}, 'Revenir à l’état de la sauvegarde')))]);
+}
 export function ecranReglages(rafraichir) {
   const nom = h('input', { type: 'text', value: etat.coach.nom, maxlength: 60, onchange: (e) => { etat.coach.nom = e.target.value.trim(); sauver(); message('Enregistré.'); } }), saisie = h('input', { type: 'password', autocomplete: 'off', placeholder: cle.lire() ? 'Clé enregistrée sur cet appareil' : 'Colle ta clé ici' }), etatCle = h('p');
-  const fichier = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: essayer(async (e) => { const x = e.target.files[0]; e.target.value = ''; if (!x) return; let o; try { o = JSON.parse(await x.text()); } catch { throw new Error('Ce fichier n’est pas une sauvegarde de l’appli.'); } const v = verifierEtat(o), n = verifierEtat.ecartees; if (!(await confirmer('Restaurer cette sauvegarde ?', `Elle contient ${v.coach.athletes.length} athlète(s) et ${v.coach.seances.length} séance(s)${n ? `, dont ${n} illisible(s) laissée(s) de côté` : ''}. Elle remplace tout ce qui est sur cet appareil.`, 'Restaurer', true))) return; remplacer(v); message('Sauvegarde restaurée.'); rafraichir(); }) });
+  const fichier = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: essayer(async (e) => { const x = e.target.files[0]; e.target.value = ''; if (!x) return; let o; try { o = JSON.parse(await x.text()); } catch { throw new Error('Ce fichier n’est pas une sauvegarde de l’appli.'); } const v = verifierEtat(o), n = verifierEtat.ecartees; fenetreRestaurer(v, n, rafraichir); }) });
   return h('div', {}, h('h2', {}, 'Réglages'),
     h('section', { class: 'carte champs' }, champ('Ton prénom (vu par tes athlètes)', nom)),
     h('section', { class: 'carte' }, h('h3', {}, 'Compte Intervals.icu'), h('p', {}, 'Ta clé se trouve sur Intervals.icu, dans Settings, partie « Developer Settings ». Elle reste sur cet appareil et n’est envoyée qu’à Intervals. Ne l’enregistre pas sur un ordinateur partagé.'), h('div', { class: 'ligne' }, saisie,
       h('button', { class: 'principal', onclick: essayer(async () => { const k = saisie.value.trim() || cle.lire(); if (!k) throw new Error('Colle d’abord ta clé.'); etatCle.textContent = 'Vérification…'; try { const l = await new Intervals(k).athletes(); cle.ecrire(k); saisie.value = ''; if (relies()) mettreEnCommun().catch(() => {}); etatCle.textContent = `✓ Relié. Comptes visibles : ${l.map((x) => x.name || x.id).join(', ')}.`; } catch (e) { etatCle.textContent = ''; throw e; } }) }, 'Vérifier et enregistrer'),
       cle.lire() && h('button', { onclick: () => { cle.ecrire(''); message('Clé retirée de cet appareil.'); rafraichir(); } }, 'Retirer la clé')), etatCle),
     carteAppareils(), carteEnvoi(rafraichir),
-    h('section', { class: 'carte' }, h('h3', {}, 'Sauvegarde'), h('p', {}, 'Tout est gardé dans ce navigateur. Fais une sauvegarde de temps en temps. La clé Intervals n’est jamais dedans.'), h('div', { class: 'ligne' }, h('button', { onclick: () => telecharger(`appli-sport-${aujourdhui()}.json`, JSON.stringify(etat), 'application/json') }, 'Enregistrer une sauvegarde'), h('button', { onclick: () => fichier.click() }, 'Restaurer'), fichier)));
+    h('section', { class: 'carte' }, h('h3', {}, 'Sauvegarde'), h('p', {}, 'Tout est gardé dans ce navigateur. Fais une sauvegarde de temps en temps. Tes clés et les liens de tes athlètes ne sont jamais dedans.'), h('div', { class: 'ligne' }, h('button', { onclick: () => telecharger(`appli-sport-${aujourdhui()}.json`, sauvegarde(), 'application/json') }, 'Enregistrer une sauvegarde'), h('button', { onclick: () => fichier.click() }, 'Restaurer'), fichier)));
 }
 export const ecranBibliotheque = (rafraichir) => {
   const a = courant(), fini = (s) => { agendaVue.jour = s.date; aller('/coach/agenda'); };

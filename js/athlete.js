@@ -1,6 +1,7 @@
 // Espace athlète : une journée à la fois. L'essentiel d'abord, le détail quand on touche.
 import { essentiel, geler, nomSeance, nommer } from './course.js';
-import { blocsVus, equivalent, exercice, familleDe, nomExo } from './muscu.js';
+import { blocsVus, equivalent, exercice, familleDe, nomExo, recaler, unirRetours } from './muscu.js';
+import { bilanNote, retourPlusRecent } from './seances.js';
 import { EFFORTS, agenda, agendaVue, bibliotheque, cleCourse, confirmer, derouleCourse, essayer, fenetre, fenetrePartage, graphique, message, ouvrirExercice, telecharger, vignette } from './commun.js';
 import { dureeSeance, fichierIcs } from './agenda.js';
 import { bibliothequeCourse, fenetrePlacer, placer } from './biblio-course.js';
@@ -42,7 +43,7 @@ async function suivreCoach(cle, rafraichir) {
   appliquerProgramme(etat.moi, p); etat.espace = 'athlete'; jourVu = ''; sauver(); recu.ecrire({ cle, maj: p.maj, vu: new Date().toISOString() }); message('C’est fait : tes séances se mettront à jour toutes seules.'); aller('/moi/jour'); rafraichir();
 }
 function fenetreCoach() {
-  const lu = recu.lire(), f = fenetre('Mise à jour des séances', [h('p', {}, 'Tes séances se mettent à jour toutes seules quand tu ouvres l’appli avec internet. Celles que tu as faites ne bougent pas.'), h('p', { class: 'aide' }, `Programme du ${quand(lu.maj)}. Vérifié ${quand(lu.vu)}.`),
+  const lu = recu.lire(), f = fenetre('Mise à jour des séances', [h('p', {}, 'Tes séances se mettent à jour toutes seules quand tu ouvres l’appli avec internet. Celles que tu as faites ne bougent pas.'), h('p', { class: 'aide' }, `${lu.maj ? `Programme du ${quand(lu.maj)}. ` : ''}Vérifié ${quand(lu.vu)}.`),
     h('div', { class: 'actions' }, h('button', { onclick: () => { recu.ecrire(null); f.fermer(); message('Mises à jour arrêtées. Tes séances restent là.'); } }, 'Arrêter'), h('button', { class: 'principal', onclick: essayer(async () => { f.fermer(); message(await relire(true)); }) }, 'Vérifier maintenant'))]);
 }
 export async function recevoir(texte, rafraichir) {
@@ -50,7 +51,8 @@ export async function recevoir(texte, rafraichir) {
   const p = await lireLien(texte), n = p.seances?.length, combien = `${n} séance${n > 1 ? 's' : ''}`;
   if (p.type === 'retour') {
     const l = p.retours.map((r) => [etat.coach.seances.find((s) => s.id === r.id && s.athlete === p.athlete.id), r]).filter(([s]) => s); if (!l.length) throw new Error('Ce retour ne correspond à aucune séance de cet appareil. Ouvre-le sur l’appareil du coach.');
-    l.forEach(([s, r]) => { s.retour = r.retour; }); etat.espace = 'coach'; etat.coach.choisi = p.athlete.id; sauver(); agendaVue.jour = l.at(-1)[0].date; message(`Retour de ${p.athlete.prenom} : ${l.length} séance${l.length > 1 ? 's' : ''} mise${l.length > 1 ? 's' : ''} à jour.`); aller('/coach/agenda'); return rafraichir();
+    let vieux = 0; for (const [s, r] of l) { const neuf = recaler(r.retour, r.blocs ? { ...s, blocs: r.blocs } : s, s), ici = s.retour, bon = retourPlusRecent(neuf, ici), uni = !ici ? neuf : bon ? unirRetours(neuf, ici) : unirRetours(ici, neuf); if (!bon && JSON.stringify(uni) === JSON.stringify(ici)) vieux++; s.retour = uni; } const n = l.length - vieux; etat.espace = 'coach'; etat.coach.choisi = p.athlete.id; sauver(); agendaVue.jour = l.at(-1)[0].date;
+    message(`Retour de ${p.athlete.prenom} : ${n} séance${n > 1 ? 's' : ''} mise${n > 1 ? 's' : ''} à jour.${vieux ? ` ${vieux} plus ancienne${vieux > 1 ? 's' : ''} que ce que tu as déjà : laissée${vieux > 1 ? 's' : ''} de côté.` : ''}`); aller('/coach/agenda'); return rafraichir();
   }
   if (!n) throw new Error('Ce lien ne contient aucune séance.');
   if (p.type === 'programme') return recevoirProgramme(p, combien, rafraichir);
@@ -118,9 +120,13 @@ export const ecranExercices = () => { const E = monEspace(), a = E.direct && ath
 export function ecranModifier(i) { return monEspace().direct && editer(i) ? ecranEditeur((date) => { if (date) jourVu = agendaVue.jour = date; aller(seance(i) ? '/moi/seance/' + i : '/moi/jour'); }) : h('p', { class: 'vide' }, 'Séance introuvable.'); }
 
 // ---------- Une séance : le résumé ----------
-let ecran = null;
-const garderEcran = () => navigator.wakeLock?.request('screen').then((x) => { ecran?.release?.().catch(() => {}); ecran = x; }).catch(() => {});   // l'écran reste allumé pendant la séance
-export function quitterEcran() { quitterGuide(); ecran?.release?.().catch(() => {}); ecran = null; }
+let ecran = null, allume = false;
+// L'écran reste allumé pendant la séance. Le téléphone l'annule dès qu'on regarde une autre appli : on le redemande au retour.
+const demanderEcran = () => navigator.wakeLock?.request('screen').then((x) => { ecran?.release?.().catch(() => {}); if (allume) ecran = x; else x.release().catch(() => {}); }).catch(() => {}), auRetour = () => { if (allume && !document.hidden) demanderEcran(); };
+const garderEcran = () => { allume = true; document.addEventListener('visibilitychange', auRetour); demanderEcran(); };
+export function quitterEcran() { quitterGuide(); allume = false; ecran?.release?.().catch(() => {}); ecran = null; }
+// La séance telle qu'elle est enregistrée maintenant : elle a pu changer dans un autre onglet depuis l'affichage.
+const actuelle = (s) => { const x = monEspace().seances.find((q) => q.id === s.id); if (!x) throw new Error('Cette séance n’est plus dans ton agenda.'); return x; };
 const nouveauRetour = () => ({ fait: false, le: '', effort: null, douleur: null, commentaire: '', series: {}, version: '' });
 
 export function ecranSeance(i, rafraichir) {
@@ -135,7 +141,7 @@ export function ecranSeance(i, rafraichir) {
       !fait && h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => ressenti(s, rafraichir) }, 'J’ai fait cette séance')));
   }
   const famille = familleDe(s), autre = famille === 'salle' ? 'calisthenie' : 'salle', version = s.retour?.version || '', commence = Object.values(s.retour?.series || {}).some((l) => l?.some((q) => q?.fait)), bascule = s.blocs.some((b) => b.exos.some((x) => exercice(x.exo)?.famille === famille && equivalent(x.exo)));
-  const choisir = async (k) => { if (k === version) return; if (commence && !(await confirmer('Changer de version ?', 'Les séries déjà notées de cette séance seront effacées.', 'Changer'))) return; s.retour ||= nouveauRetour(); s.retour.version = k; s.retour.series = {}; sauver(); rafraichir(); };
+  const choisir = essayer(async (k) => { if (k === version) return; if (commence && !(await confirmer('Changer de version ?', 'Les séries déjà notées de cette séance seront effacées.', 'Changer'))) return; const x = actuelle(s); x.retour ||= nouveauRetour(); x.retour.version = k; x.retour.series = {}; sauver(); rafraichir(); });
   return h('div', { class: 'lecture' }, entete, bilan, bascule && h('div', { class: 'segments larges' }, [[famille === 'salle' ? '' : autre, 'Salle'], [famille === 'salle' ? autre : '', 'Maison']].map(([k, n]) => h('button', { class: version === k ? 'actif' : '', 'aria-pressed': version === k, onclick: () => choisir(k) }, n))), consigne,
     blocsVus(s).map((b, ib) => h('section', { class: 'tour' }, s.blocs.length > 1 && h('h3', {}, b.nom), b.exos.map((x, ie) => { const l = s.retour?.series?.[`${ib}.${ie}`] || [], n = l.filter((q) => q?.fait).length; return h('button', { class: 'mouvement', disabled: !exercice(x.exo), onclick: () => ouvrirExercice(x.exo) }, vignette(x.exo), h('span', {}, h('b', {}, nomExo(x)), h('small', {}, `${x.series} × ${x.reps}`)), n >= x.series ? h('span', { class: 'complet' }, icone('fait')) : n > 0 ? h('small', {}, `${n}/${x.series}`) : icone('droite')); }))),
     E.direct && !fait && !commence && h('button', { class: 'discret large', onclick: () => aller('/moi/modifier/' + s.id) }, 'Modifier la séance'),
@@ -149,9 +155,9 @@ export function ecranFaire(i, rafraichir) {
 
 // ---------- Après la séance ----------
 function ressenti(s, rafraichir) {
-  const r = s.retour || nouveauRetour(); let effort = r.effort;
+  const r = structuredClone(s.retour || nouveauRetour()); let effort = r.effort;   // tel qu'à l'ouverture
   const mot = h('p', { class: 'mot' }, effort ? EFFORTS[effort] : 'Touche un chiffre'), chiffres = Array.from({ length: 10 }, (_, k) => h('button', { class: effort === k + 1 ? 'actif' : '', 'aria-label': `Effort ${k + 1} sur 10, ${EFFORTS[k + 1]}`, onclick: (e) => { effort = k + 1; chiffres.forEach((c) => c.classList.toggle('actif', c === e.currentTarget)); mot.textContent = EFFORTS[effort]; } }, k + 1));
   const mal = h('output', {}, r.douleur ? `${r.douleur}/10` : 'aucune'), douleur = h('input', { type: 'range', min: 0, max: 10, value: r.douleur || 0, 'aria-label': 'Douleur', oninput: (e) => { mal.textContent = +e.target.value ? `${e.target.value}/10` : 'aucune'; } }), commentaire = h('textarea', { rows: 2, maxlength: 1000, value: r.commentaire || '', placeholder: 'Sensations, sommeil, météo…', 'aria-label': 'Commentaire' });
   const f = fenetre('C’était comment ?', [h('div', { class: 'chiffres' }, chiffres), mot, h('details', { class: 'consigne', open: !!(r.douleur || r.commentaire) }, h('summary', {}, 'Une douleur, une remarque ?'), h('label', { class: 'champ' }, h('span', {}, 'Douleur : ', mal), douleur), commentaire),
-    h('button', { class: 'principal geant', onclick: essayer(() => { if (!effort) throw new Error('Choisis un chiffre de 1 à 10.'); s.retour = { ...r, fait: true, le: new Date().toISOString(), effort, douleur: +douleur.value, commentaire: commentaire.value.trim() }; sauver(); f.fermer(); message('Bravo, séance notée !'); jourVu = s.date; if (location.hash === '#/moi/jour' || (monEspace().direct && resultatAttendu(s))) rafraichir(); else aller('/moi/jour'); }) }, 'Enregistrer')]);
+    h('button', { class: 'principal geant', onclick: essayer(() => { if (!effort) throw new Error('Choisis un chiffre de 1 à 10.'); const x = actuelle(s); x.retour = { ...bilanNote(r, x.retour || nouveauRetour(), { effort, douleur: +douleur.value, commentaire: commentaire.value.trim() }), fait: true, le: new Date().toISOString() }; sauver(); f.fermer(); message('Bravo, séance notée !'); jourVu = s.date; if (location.hash === '#/moi/jour' || (monEspace().direct && resultatAttendu(s))) rafraichir(); else aller('/moi/jour'); }) }, 'Enregistrer')]);
 }

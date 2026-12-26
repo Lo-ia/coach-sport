@@ -2,7 +2,7 @@
 import { ZONES, allureTexte, alluresDepuis, geler, kmh, lireDistance, lireTemps, verifierTest, vmaTexte } from './course.js';
 import { essayer, fenetre, message } from './commun.js';
 import { SOURCES_VMA } from './seances-course.js';
-import { etat, sauver } from './stockage.js';
+import { athlete, etat, sauver } from './stockage.js';
 import { aujourdhui, dureeTexte, h, jourTexte } from './outils.js';
 
 const temps = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${allureTexte(s % 3600).padStart(5, '0')}` : allureTexte(s));
@@ -33,7 +33,7 @@ export function fenetreVma(a, { attendu = {}, fini } = {}) {
   const apercu = h('div', { 'aria-live': 'polite' }), lire = () => { const m = lireDistance(distance.value); return [m, lireTemps(duree.value, m)]; };
   const valider = h('button', { class: 'principal geant', onclick: essayer(() => {
     const [m, s] = lire(); if (!m) throw new Error('Distance : écris par exemple 6 km ou 1300 m.'); if (!s) throw new Error('Temps : écris par exemple 21:24, ou 3:34/km.');
-    const t = verifierTest(m, s); (a.tests ||= []).push({ ...t, le: aujourdhui() }); a.tests = a.tests.slice(-30); const b = changerAllures(a, alluresDepuis(t.m, t.s)); sauver(); f.fermer(); const dit = bilanTexte(b); message(`VMA ${vmaTexte(a.allures)}.${dit ? ` ${dit}.` : ''}`); fini?.();
+    const t = verifierTest(m, s); a = athlete(a.id) || a; (a.tests ||= []).push({ ...t, le: aujourdhui() }); a.tests = a.tests.slice(-30); const b = changerAllures(a, alluresDepuis(t.m, t.s)); sauver(); f.fermer(); const dit = bilanTexte(b); message(`VMA ${vmaTexte(a.allures)}.${dit ? ` ${dit}.` : ''}`); fini?.();
   }) }, 'Enregistrer');
   function voir() {
     const [m, s] = lire(); let t, erreur = ''; try { t = m && s ? verifierTest(m, s) : null; } catch (e) { erreur = e.message; }
