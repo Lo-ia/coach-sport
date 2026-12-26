@@ -33,18 +33,18 @@ const souleve = ex('souleve-de-terre', 'Soulevé de terre', 'salle', 'pont-ischi
   attention: [aConfirmer('lombaire', 'Dos plat du sol jusqu’en haut'), aConfirmer('barre', 'Barre collée aux jambes, au-dessus du milieu du pied'), aConfirmer('epaules', 'Épaules et hanches montent ensemble')],
 });
 const pontIschios = ex('pont-ischios', 'Pont ischios, talons sur un banc', 'calisthenie', 'souleve-de-terre', M(['ischio_jambiers'], ['grand_fessier'], ['erecteurs_du_rachis']), {
-  materiel: [{ type: 'banc', centre: [0, 0.20, 0.86], taille: [0.95, 0.40, 0.34] }], ancres: [{ point: 'epaules', vers: [0, 0.125, -0.35], axes: [0, 1, 1] }],
-  base: { effort: 0.2, bassin: { pos: [0, 0.12, 0.13], tangage: -89 }, tete: { flex: 8 }, ...membres('jambe', (c, s) => ({ cible: [0.11 * s, 0.482, 0.775], pole: [0.08 * s, 1, -0.4] })), ...membres('pied', () => ({ talon: -58 })),
+  materiel: [{ type: 'banc', centre: [0, 0.20, 0.86], taille: [0.95, 0.40, 0.34] }], ancres: [{ point: 'epaules', vers: [0, 0.106, -0.35], axes: [0, 1, 1] }],
+  base: { effort: 0.2, bassin: { pos: [0, 0.12, 0.13], tangage: -91 }, tete: { flex: -6 }, ...membres('jambe', (c, s) => ({ cible: [0.11 * s, 0.482, 0.775], pole: [0.08 * s, 1, -0.4] })), ...membres('pied', () => ({ talon: -58 })),
     ...membres('bras', (c, s) => ({ sol: [0.33 * s, 0.032, 0.17], doigts: [0.1 * s, 0, 1], pole: [1 * s, 0.3, 0] })) },
   regards: regardsCycle(0.3, 0.8, 0.6),
-  cles: cycle(['Dos au sol, talons sur le banc', 'Appuyer les talons, monter les hanches', 'Hanches hautes, ischios serrés', 'Descente lente'], null, { bassin: { tangage: -116 }, tete: { flex: 38 } }, { d: 0.3, a: 0.8, tenue: 0.6 }),
+  cles: cycle(['Dos au sol, talons sur le banc', 'Appuyer les talons, monter les hanches', 'Hanches hautes, ischios serrés', 'Descente lente'], null, { bassin: { tangage: -116 }, tete: { flex: 41 } }, { d: 0.3, a: 0.8, tenue: 0.6 }),
   attention: [aConfirmer('talon_g', 'Appuyer fort les talons dans le banc'), aConfirmer('bassin', 'Monter jusqu’à aligner épaules, hanches et genoux'), aConfirmer('genou_g', 'Plus dur : une seule jambe, l’autre en l’air')],
 });
 
 // ---------- 22. Presse à cuisses / pistol ----------
 const chariot = (d, g = 0.2) => ({ ...membres('jambe', (c, s) => ({ cible: [0.15 * s, 0.40 + d * sin(45), d * cos(45)], pole: [g * s, 1, -0.4] })) });
 const presse = ex('presse', 'Presse à cuisses', 'salle', 'pistol', M(['quadriceps', 'grand_fessier'], ['adducteurs', 'ischio_jambiers'], ['triceps_sural']), {
-  materiel: [{ type: 'banc_incline', angle: 38, charniere: [0.300, -0.095], assise: 0.24, dossier: 0.86 }, { type: 'platine', taille: [0.62, 0.05, 0.42] }, ...[-0.40, 0.40].map((x) => ({ type: 'boite', centre: [x, 0.66, 0.90], taille: [0.05, 0.05, 1.45], angle: -45, mat: 'metal' })), { type: 'boite', centre: [0, 0.085, 0.42], taille: [0.85, 0.05, 0.05] }, { type: 'paralleles', x: 0.27, hauteur: 0.36, long: 0.20, z: 0.02 }],
+  materiel: [{ type: 'banc_incline', angle: 38, charniere: [0.334, -0.055], assise: 0.21, dossier: 0.86 }, { type: 'platine', taille: [0.62, 0.05, 0.42] }, ...[-0.40, 0.40].map((x) => ({ type: 'boite', centre: [x, 0.66, 0.90], taille: [0.05, 0.05, 1.45], angle: -45, mat: 'metal' })), { type: 'boite', centre: [0, 0.085, 0.42], taille: [0.85, 0.05, 0.05] }, { type: 'paralleles', x: 0.27, hauteur: 0.36, long: 0.20, z: 0.02 }],
   base: { effort: 0.3, bassin: { pos: [0, 0.42, 0], tangage: -52 }, tete: { flex: 20 }, ...chariot(0.868), ...membres('pied', () => ({ talon: -135 })), ...membres('bras', (c, s) => ({ tient: { d: [0.27 * s, 0.36, 0.02], axe: [0, 0, -s] }, pole: [1 * s, 0, -0.6], extension: 0 })) },
   regards: regardsCycle(0.35, 1.3, 0.2, 'force'),
   cles: cycle(['Jambes presque tendues', 'Descente contrôlée', 'Genoux vers la poitrine', 'Poussée dans tout le pied'], { ...chariot(0.75) }, { ...chariot(0.66, 0.35) }, { a: 1.3, tenue: 0.2, r: 1.1 }),
@@ -64,15 +64,15 @@ export const pistol = ex('pistol', 'Pistol squat (une jambe)', 'calisthenie', 'p
 
 // ---------- 23. Leg extension / sissy squat ----------
 const legExtension = ex('leg-extension', 'Leg extension', 'salle', 'sissy-squat', M(['quadriceps']), {
-  materiel: [{ type: 'banc_incline', angle: 80, charniere: [0.56, -0.135], assise: 0.42, dossier: 0.72 }, { type: 'rouleau', long: 0.40, recul: -0.092 }, { type: 'paralleles', x: 0.33, hauteur: 0.62, long: 0.20, z: -0.07 }],
+  materiel: [{ type: 'banc_incline', angle: 80, charniere: [0.56, -0.083], assise: 0.37, dossier: 0.72 }, { type: 'rouleau', long: 0.40, recul: -0.092 }, { type: 'paralleles', x: 0.33, hauteur: 0.62, long: 0.20, z: -0.07 }],
   base: { effort: 0.2, bassin: { pos: [0, 0.655, 0], tangage: -9 }, tete: { flex: 6 }, ...membres('jambe', () => ({ flex: 80, genou: 86, abd: -3 })), ...membres('pied', () => ({ extension: -4 })), ...membres('bras', (c, s) => ({ tient: { d: [0.33 * s, 0.62, -0.05], axe: [0, 0, -s] }, pole: [0.6 * s, 0, -1], extension: 0 })) },
   regards: regardsCycle(0.3, 0.8, 0.4), cles: cycle(['Assis, genoux pliés', 'Tendre les jambes', 'Jambes tendues, cuisses serrées', 'Retour lent'], null, { ...membres('jambe', () => ({ genou: 4 })) }, { d: 0.3, a: 0.8, tenue: 0.4, r: 1.4 }),
   attention: [aConfirmer('genou_g', 'Genou en face de l’axe de la machine'), aConfirmer('bassin', 'Fessiers et dos collés au siège'), aConfirmer('cheville_g', 'Retour lent, sans laisser retomber')],
 });
 // Sissy : avant du pied fixe, talon levé de « t », tibia et cuisse inclinés ; la hanche en est déduite.
-const sissyPose = (t, tib, cui, av = 0.545) => { const ay = 0.018 + 0.0663 * cos(t) + 0.1318 * sin(t), az = 0.132 - 0.1318 * cos(t) + 0.0663 * sin(t); return { bassin: { pos: [0, ay + 0.456 * cos(tib) + 0.452 * cos(cui), az + 0.456 * sin(tib) - 0.452 * sin(cui)], tangage: -cui }, ...membres('pied', () => ({ talon: t })), tete: { flex: cui * 0.45 }, ...membres('bras', (c, s) => ({ vers: [0.02 * s, -0.10 - 0.1 * cos(cui * 2), av] })) }; };
+const sissyPose = (t, tib, cui, av = 0.545) => { const ay = 0.010 + 0.0663 * cos(t) + 0.1318 * sin(t), az = 0.132 - 0.1318 * cos(t) + 0.0663 * sin(t); return { bassin: { pos: [0, ay + 0.456 * cos(tib) + 0.452 * cos(cui), az + 0.456 * sin(tib) - 0.452 * sin(cui)], tangage: -cui }, ...membres('pied', () => ({ talon: t })), tete: { flex: cui * 0.45 }, ...membres('bras', (c, s) => ({ vers: [0.02 * s, -0.10 - 0.1 * cos(cui * 2), av] })) }; };
 const sissy = ex('sissy-squat', 'Sissy squat', 'calisthenie', 'leg-extension', M(['quadriceps'], [], ['abdominaux', 'triceps_sural']), {
-  base: { effort: 0.2, ...sissyPose(4, 3, 1, 0.50), ...membres('jambe', (c, s) => ({ pointe: [0.10 * s, 0.018, 0.132] })), ...membres('pied', () => ({ talon: 4, orteilsAuSol: true })), ...membres('bras', (c, s) => ({ vers: [0.02 * s, -0.2, 0.50], pole: [0.8 * s, -0.7, -0.4], paume: [-0.4 * s, -1, 0] })) },
+  base: { effort: 0.2, ...sissyPose(4, 3, 1, 0.50), ...membres('jambe', (c, s) => ({ pointe: [0.10 * s, 0.010, 0.132] })), ...membres('pied', () => ({ talon: 4, orteilsAuSol: true })), ...membres('bras', (c, s) => ({ vers: [0.02 * s, -0.2, 0.50], pole: [0.8 * s, -0.7, -0.4], paume: [-0.4 * s, -1, 0] })) },
   regards: regardsCycle(0.35, 1.5, 0.2, 'force'), cles: cycle(['Debout sur la pointe des pieds', 'Les genoux avancent, le corps reste droit', 'Genoux loin devant, hanches ouvertes', 'Remonter avec les cuisses'], { ...sissyPose(30, 34, 20) }, { ...sissyPose(48, 56, 40) }, { a: 1.5, tenue: 0.2, r: 1.4 }),
   attention: [aConfirmer('bassin', 'Des genoux aux épaules : une seule ligne, on ne plie pas aux hanches'), aConfirmer('genou_g', 'Très exigeant pour les genoux : descendre peu au début'), aConfirmer('main_g', 'Se tenir à un support si l’équilibre manque')],
 });
@@ -86,7 +86,7 @@ const goblet = ex('goblet-squat', 'Goblet squat', 'salle', 'chaise-mur', M(['qua
   attention: [aConfirmer('main_g', 'Haltère collé à la poitrine'), aConfirmer('genou_g', 'Genoux dans l’axe des pieds'), aConfirmer('lombaire', 'Buste droit, dos sans arrondi en bas')],
 });
 const chaise = ex('chaise-mur', 'Chaise au mur', 'calisthenie', 'goblet-squat', M(['quadriceps'], ['grand_fessier'], ['triceps_sural']), {
-  materiel: [{ type: 'mur', z: -0.152, hauteur: 2.0 }],
+  materiel: [{ type: 'mur', z: -0.100, hauteur: 2.0 }],
   base: { effort: 0.3, bassin: { pos: [0, 0.80, 0], tangage: 0 }, tete: { flex: 2 }, ...membres('jambe', (c, s) => ({ cible: [0.14 * s, 0.075, 0.44] })), ...membres('pied', () => ({ lacet: 6 })), ...membres('bras', (c, s) => ({ vers: [0.10 * s, -0.545, 0.06], pole: [0.5 * s, -0.2, -1], paume: [-s, 0, -0.2] })) },
   regards: [[0, 'calme'], [0.4, 'determine'], [1.6, 'force'], [2.4, 'surpris'], [2.9, 'force'], [3.7, 'souffle']], cles: cycle(['Dos au mur, pieds avancés', 'Glisser le long du mur', 'Cuisses à l’horizontale, tenir', 'Remonter le long du mur'], null, { bassin: { pos: [0, 0.535, 0] } }, { d: 0.3, a: 0.9, tenue: 2.0, r: 0.9 }),
   attention: [aConfirmer('genou_g', 'Genoux à angle droit, au-dessus des chevilles'), aConfirmer('lombaire', 'Tout le dos contre le mur'), aConfirmer('talon_g', 'Talons au sol, respirer normalement')],
@@ -94,11 +94,11 @@ const chaise = ex('chaise-mur', 'Chaise au mur', 'calisthenie', 'goblet-squat', 
 
 // ---------- 25. Fente arrière haltères / fente avant ----------
 const fente = (salle) => {
-  const recule = salle, un = recule ? 'd' : 'g', p0 = { d: [-0.10, 0.018, 0.132], g: [0.10, 0.075, 0] };
+  const recule = salle, un = recule ? 'd' : 'g', p0 = { d: [-0.10, 0.011, 0.132], g: [0.10, 0.075, 0] };
   // un = jambe qui bouge ; z : avancée du pied avant et de l'avant du pied arrière.
-  const bas = recule ? { bassin: { pos: [0, 0.545, -0.44], tangage: 10 }, jambe_d: { pointe: [-0.10, 0.018, -0.76] }, pied_d: { talon: 62 } } : { bassin: { pos: [0, 0.545, 0.45], tangage: 8 }, jambe_g: { cible: [0.10, 0.075, 0.89] }, pied_d: { talon: 62 } };
+  const bas = recule ? { bassin: { pos: [0, 0.545, -0.44], tangage: 10 }, jambe_d: { pointe: [-0.10, 0.011, -0.76] }, pied_d: { talon: 62 } } : { bassin: { pos: [0, 0.545, 0.45], tangage: 8 }, jambe_g: { cible: [0.10, 0.075, 0.89] }, pied_d: { talon: 62 } };
   const passe = recule ? { bassin: { pos: [0.02, 0.90, -0.14], tangage: 9 }, jambe_d: { pointe: [-0.10, 0.10, -0.36] }, pied_d: { talon: 40 } } : { bassin: { pos: [-0.02, 0.92, 0.17], tangage: 4 }, jambe_g: { cible: [0.10, 0.20, 0.46] }, pied_d: { talon: 14 } };
-  const pose = recule ? { bassin: { pos: [0.01, 0.76, -0.36], tangage: 10 }, jambe_d: { pointe: [-0.10, 0.018, -0.76] }, pied_d: { talon: 48 } } : { bassin: { pos: [0, 0.78, 0.38], tangage: 6 }, jambe_g: { cible: [0.10, 0.075, 0.89] }, pied_d: { talon: 40 } };
+  const pose = recule ? { bassin: { pos: [0.01, 0.76, -0.36], tangage: 10 }, jambe_d: { pointe: [-0.10, 0.011, -0.76] }, pied_d: { talon: 48 } } : { bassin: { pos: [0, 0.78, 0.38], tangage: 6 }, jambe_g: { cible: [0.10, 0.075, 0.89] }, pied_d: { talon: 40 } };
   const n = recule ? 'Reculer d’un grand pas' : 'Avancer d’un grand pas';
   return ex(recule ? 'fente-arriere-halteres' : 'fente-avant', recule ? 'Fente arrière haltères' : 'Fente avant sans charge', recule ? 'salle' : 'calisthenie', recule ? 'fente-avant' : 'fente-arriere-halteres', M(['quadriceps', 'grand_fessier'], ['ischio_jambiers', 'adducteurs'], ['moyen_fessier']), {
     materiel: salle ? [{ type: 'halteres' }] : [],
@@ -144,12 +144,12 @@ const coucheSerre = { ...developpe, id: 'couche-serre', nom: 'Développé couch�
 
 // ---------- 29. Tirage horizontal / rowing inversé prise serrée ----------
 const tirageHorizontal = ex('tirage-horizontal', 'Tirage horizontal à la poulie', 'salle', 'rowing-inverse-serre', M(['grand_dorsal', 'trapeze_moyen'], ['rhomboides', 'biceps_brachial', 'deltoide_posterieur'], ['erecteurs_du_rachis']), {
-  materiel: [{ type: 'boite', centre: [0, 0.32, -0.02], taille: [0.40, 0.07, 0.42], mat: 'banc' }, { type: 'boite', centre: [0, 0.14, 0], taille: [0.10, 0.28, 0.30] }, { type: 'boite', centre: [0, 0.03, 0.55], taille: [0.08, 0.06, 1.3] }, { type: 'boite', centre: [0, 0.30, 0.905], taille: [0.50, 0.30, 0.03], angle: 15 }, { type: 'cable', tige: 0.44, poulie: [0, 0.72, 1.20], colonne: [0, 1.46], repos: 0.95 }],
+  materiel: [{ type: 'boite', centre: [0, 0.32, -0.02], taille: [0.40, 0.07, 0.42], mat: 'banc' }, { type: 'boite', centre: [0, 0.14, 0], taille: [0.10, 0.28, 0.30] }, { type: 'boite', centre: [0, 0.03, 0.55], taille: [0.08, 0.06, 1.3] }, { type: 'boite', centre: [0, 0.30, 0.894], taille: [0.50, 0.30, 0.03], angle: 15 }, { type: 'cable', tige: 0.44, poulie: [0, 0.72, 1.20], colonne: [0, 1.46], repos: 0.95 }],
   base: { effort: 0.2, bassin: { pos: [0, 0.45, 0], tangage: 6 }, tete: { flex: -6 }, omoplate: { avant: 12 }, barre: { d: [0, 0.80, 0.63] }, ...membres('jambe', (c, s) => ({ cible: [0.14 * s, 0.30, 0.80], pole: [0.1 * s, 1, 0] })), ...membres('pied', () => ({ talon: -75 })), ...membres('bras', (c, s) => ({ prise: 0.16, pole: [0.35 * s, -1, -0.4], extension: 2 })) },
   regards: regardsCycle(0.35, 0.9, 0.3), cles: cycle(['Assis, bras tendus, dos droit', 'Serrer les omoplates, puis tirer', 'Poignée au ventre, poitrine sortie', 'Retour contrôlé'], { bassin: { tangage: 0 }, tete: { flex: -2 }, omoplate: { avant: -4 }, barre: { d: [0, 0.75, 0.43] } }, { bassin: { tangage: -4 }, thorax: { flex: -5 }, tete: { flex: 2 }, omoplate: { avant: -16, haut: -6 }, barre: { d: [0, 0.695, 0.185] } }, { a: 0.9 }),
   attention: [aConfirmer('epaules', 'Buste presque immobile, sans se jeter en arrière'), aConfirmer('epaule_g', 'Les omoplates se serrent avant que les coudes plient'), aConfirmer('coude_g', 'Coudes près du corps, vers l’arrière')],
 });
-const rowingVariante = (id, nom, paire, prise, pole, talons, bas, muscles, attention) => ({ ...rowingInverse, id, nom, paire, muscles, ancres: [{ point: 'talon_g', vers: [0, 0.02, talons], axes: [0, 1, 1] }], base: { ...rowingInverse.base, ...membres('bras', (c, s) => ({ prise, pole: [pole[0] * s, pole[1], pole[2]], extension: 2 })) },
+const rowingVariante = (id, nom, paire, prise, pole, talons, bas, muscles, attention) => ({ ...rowingInverse, id, nom, paire, muscles, ancres: [{ point: 'talon_g', vers: [0, 0.012, talons], axes: [0, 1, 1] }], base: { ...rowingInverse.base, ...membres('bras', (c, s) => ({ prise, pole: [pole[0] * s, pole[1], pole[2]], extension: 2 })) },
   cles: rowingInverse.cles.map((k) => (k.pose.bassin?.tangage === -58.9 ? { ...k, pose: { ...k.pose, bassin: { tangage: bas } } } : k)), attention });
 const rowingSerre = rowingVariante('rowing-inverse-serre', 'Rowing inversé prise serrée', 'tirage-horizontal', 0.22, [0.5, -1, 0.1], 1.03, -59.6, M(['grand_dorsal', 'trapeze_moyen'], ['biceps_brachial', 'rhomboides'], ['erecteurs_du_rachis', 'abdominaux']), [aConfirmer('coude_g', 'Coudes le long du corps'), aConfirmer('epaules', 'Serrer les omoplates en haut'), aConfirmer('bassin', 'Corps droit des talons à la tête')]);
 const rowingCoudes = rowingVariante('rowing-coudes-hauts', 'Rowing inversé coudes hauts', 'face-pull', 0.37, [1, -0.35, -0.35], 1.13, -61, M(['deltoide_posterieur', 'trapeze_moyen'], ['rhomboides', 'coiffe_des_rotateurs', 'biceps_brachial'], ['erecteurs_du_rachis', 'abdominaux']), [aConfirmer('coude_g', 'Coudes ouverts, à hauteur d’épaules'), aConfirmer('barre', 'Barre vers le haut de la poitrine'), aConfirmer('bassin', 'Corps droit des talons à la tête')]);
@@ -197,8 +197,8 @@ const rotationPoulie = ex('rotation-externe-poulie', 'Rotation externe à la pou
 });
 const rs = (b) => ({ vers: [-0.108 - 0.272 * sin(b), -0.284, 0.01 + 0.272 * cos(b)], paume: [cos(b), 0, -sin(b)] });
 const rotationSol = ex('rotation-externe-sol', 'Rotation externe, allongé sur le côté', 'calisthenie', 'rotation-externe-poulie', M(['coiffe_des_rotateurs'], ['deltoide_posterieur']), {
-  materiel: [{ type: 'tapis', centre: [-0.1, 0.0125, 0.05], taille: [1.95, 0.025, 0.75] }, { type: 'halteres', cotes: ['d'], rayon: 0.036 }],
-  base: { effort: 0.2, bassin: { pos: [0, 0.275, 0], roulis: -90 }, tete: { incl: 18 }, omoplate: { avant: 2 }, ...membres('jambe', () => ({ flex: 38, genou: 60, abd: -5 })), ...membres('pied', () => ({ extension: 14 })), bras_g: { vers: [0.50, -0.005, 0.22], pole: [0.2, 0, 1], paume: [0, 1, 0] }, bras_d: { ...rs(-20), buste: true, pole: [0, -1, -0.6], poleTorse: true, main: 'barre' } },
+  materiel: [{ type: 'tapis', centre: [-0.1, 0.0125, 0.17], taille: [1.95, 0.025, 0.95] }, { type: 'boite', centre: [0.72, 0.101, 0.02], taille: [0.24, 0.152, 0.32], mat: 'serviette' }, { type: 'halteres', cotes: ['d'], rayon: 0.036 }],
+  base: { effort: 0.2, bassin: { pos: [0, 0.262, 0], roulis: -88.8 }, tete: { incl: 0 }, omoplate: { avant: 2 }, jambe_g: { flex: 38, genou: 60, abd: 2, rot: 5 }, jambe_d: { flex: 38, genou: 60, abd: -13, rot: 4 }, ...membres('pied', () => ({ extension: 14 })), bras_g: { sol: [0.50, 0.062, 0.48], doigts: [0, 0, 1], normale: [0, 1, 0], pole: [-1, 0.1, 0] }, bras_d: { ...rs(-20), buste: true, pole: [0, -1, -0.6], poleTorse: true, main: 'barre' } },
   regards: regardsCycle(0.35, 0.9, 0.4), cles: cycle(['Sur le côté, coude plié contre les côtes', 'Lever la main, coude collé', 'Avant-bras au-dessus de l’horizontale', 'Retour lent'], { bras_d: rs(14) }, { bras_d: rs(42) }, { a: 0.9, tenue: 0.4, r: 1.5 }),
   attention: [aConfirmer('coude_d', 'Coude collé aux côtes, plié à angle droit'), aConfirmer('main_d', 'Petit poids : une bouteille d’eau suffit'), aConfirmer('epaule_d', 'Le buste ne roule pas vers l’arrière')],
 });
@@ -211,7 +211,7 @@ const molletsAssis = ex('mollets-assis', 'Mollets assis à la machine', 'salle',
   attention: [aConfirmer('genou_g', 'Genoux pliés : c’est surtout le soléaire, muscle profond du mollet, qui travaille'), aConfirmer('talon_g', 'Descendre le talon sous la marche, puis monter haut')],
 });
 const relevePointes = ex('releve-pointes', 'Relevé de pointes, dos au mur', 'calisthenie', 'mollets-assis', M(['triceps_sural']), {
-  materiel: [{ type: 'mur', z: -0.152, hauteur: 2.0 }],
+  materiel: [{ type: 'mur', z: -0.100, hauteur: 2.0 }],
   base: { effort: 0.2, bassin: { pos: [0, 0.922, 0], tangage: 0 }, tete: { flex: 2 }, ...membres('jambe', (c, s) => ({ cible: [0.11 * s, 0.075, 0.30] })), ...membres('pied', () => ({ lacet: 4, talon: 0 })), ...membres('bras', (c, s) => ({ vers: [0.10 * s, -0.545, 0.06], pole: [0.5 * s, -0.2, -1], paume: [-s, 0, -0.2] })) },
   regards: regardsCycle(0.3, 0.6, 0.4), cles: cycle(['Dos au mur, pieds avancés', 'Lever les pointes', 'Pointes hautes, sur les talons', 'Descente lente'], null, { ...membres('jambe', (c, s) => ({ cible: [0.11 * s, 0.090, 0.272] })), ...membres('pied', () => ({ talon: -27 })) }, { d: 0.3, a: 0.6, tenue: 0.4, r: 1.0 }),
   attention: [aConfirmer('pointe_g', 'Le muscle de devant du tibia lève la pointe : le complément du mollet'), aConfirmer('genou_g', 'Genoux tendus, dos collé au mur'), aConfirmer('talon_g', 'Plus dur : avancer les pieds')],
@@ -240,7 +240,7 @@ const crunchMachine = ex('crunch-machine', 'Crunch à la machine', 'salle', 'hol
 });
 const hollow = ex('hollow', 'Hollow (gainage creux)', 'calisthenie', 'crunch-machine', M(['abdominaux'], ['obliques', 'quadriceps']), {
   materiel: [{ type: 'tapis', centre: [0, 0.0125, 0.0], taille: [0.75, 0.025, 2.2] }],
-  base: { effort: 0.2, bassin: { pos: [0, 0.150, 0], tangage: -90 }, lombaire: { flex: 3 }, thorax: { flex: 4 }, tete: { flex: 6 }, omoplate: { avant: 4 }, ...membres('jambe', () => ({ flex: 48, genou: 88, abd: -8 })), ...membres('pied', () => ({ extension: 20 })), ...membres('bras', (c, s) => ({ vers: [0.0 * s, 0.42, 0.36], pole: [0.8 * s, -0.6, 0], paume: [-s, 0, 0] })) },
+  base: { effort: 0.2, bassin: { pos: [0, 0.128, 0], tangage: -92 }, lombaire: { flex: 3 }, thorax: { flex: 4 }, tete: { flex: -14 }, omoplate: { avant: 4 }, ...membres('jambe', () => ({ flex: 48, genou: 88, abd: -8 })), ...membres('pied', () => ({ extension: 20 })), ...membres('bras', (c, s) => ({ vers: [0.0 * s, 0.42, 0.36], pole: [0.8 * s, -0.6, 0], paume: [-s, 0, 0] })) },
   regards: regardsCycle(0.3, 0.9, 1.4, 'force'), cles: cycle(['Bas du dos collé au sol', 'Allonger bras et jambes', 'Tenir, bas du dos collé', 'Revenir'], null, { lombaire: { flex: 13 }, thorax: { flex: 17 }, tete: { flex: 10 }, ...membres('jambe', () => ({ flex: 16, genou: 2 })), ...membres('pied', () => ({ extension: 40 })), ...membres('bras', (c, s) => ({ vers: [0.01 * s, 0.315, -0.465], pole: [0.8 * s, 0.6, 0.6] })) }, { d: 0.3, a: 0.9, tenue: 1.4, r: 0.9 }),
   attention: [aConfirmer('lombaire', 'Bas du dos écrasé au sol : s’il décolle, plier les genoux'), aConfirmer('epaules', 'Épaules décollées, menton rentré'), aConfirmer('pointe_g', 'Base de toutes les figures : front lever, planche, équilibre')],
 });
@@ -249,7 +249,7 @@ const hollow = ex('hollow', 'Hollow (gainage creux)', 'calisthenie', 'crunch-mac
 const etendue = { flex: 14, genou: 5 };
 const deadBug = (salle) => ex(salle ? 'dead-bug-poulie' : 'dead-bug', salle ? 'Dead bug à la poulie' : 'Dead bug', salle ? 'salle' : 'calisthenie', salle ? 'dead-bug' : 'dead-bug-poulie', M(['abdominaux'], ['obliques'], salle ? ['grand_dorsal'] : []), {
   materiel: [{ type: 'tapis', centre: [0, 0.0125, 0.15], taille: [0.75, 0.025, 1.9] }, ...(salle ? [{ type: 'cable', tige: 0.60, poulie: [0, 0.55, -1.40], colonne: [0, -1.58], repos: 1.05 }] : [])],
-  base: { effort: 0.3, bassin: { pos: [0, 0.150, 0], tangage: -90 }, lombaire: { flex: 5 }, thorax: { flex: 3 }, tete: { flex: 5 }, ...membres('jambe', () => ({ flex: 90, genou: 90, abd: -6 })), ...membres('pied', () => ({ extension: 4 })), ...(salle ? { barre: { d: [0, 0.80, -0.44] }, ...membres('bras', (c, s) => ({ prise: 0.18, pole: [0.8 * s, -0.4, 0.3], extension: 0 })) } : membres('bras', (c, s) => ({ vers: [0.02 * s, 0.56, 0.02], pole: [0.8 * s, -0.6, 0.2], paume: [-s, 0, 0] }))) },
+  base: { effort: 0.3, bassin: { pos: [0, 0.128, 0], tangage: -92 }, lombaire: { flex: 5 }, thorax: { flex: -2 }, tete: { flex: -14 }, ...membres('jambe', () => ({ flex: 90, genou: 90, abd: -6 })), ...membres('pied', () => ({ extension: 4 })), ...(salle ? { barre: { d: [0, 0.80, -0.44] }, ...membres('bras', (c, s) => ({ prise: 0.18, pole: [0.8 * s, -0.4, 0.3], extension: 0 })) } : membres('bras', (c, s) => ({ vers: [0.02 * s, 0.56, 0.02], pole: [0.8 * s, -0.6, 0.2], paume: [-s, 0, 0] }))) },
   regards: [[0, 'calme'], [0.4, 'concentre'], [1.1, 'force'], [1.9, 'concentre'], [2.7, 'force'], [3.5, 'souffle']],
   cles: [{ t: 0, phase: 'Bas du dos collé, genoux au-dessus des hanches', pose: {} }, { t: 0.3, phase: 'Allonger une jambe' + (salle ? '' : ' et le bras opposé'), pose: {} }, ...['g', 'd'].flatMap((c, i) => { const o = c === 'g' ? 'd' : 'g', s = S(o), pose = { effort: 1, ['jambe_' + c]: etendue, ['pied_' + c]: { extension: 30 }, ...(salle ? {} : { ['bras_' + o]: { vers: [0.02 * s, 0.10, -0.55], pole: [0.8 * s, 0.6, 0.6] } }) }, t0 = 0.3 + i * 1.75; return [{ t: +(t0 + 0.75).toFixed(2), phase: 'Bas du dos toujours collé', pose }, { t: +(t0 + 1.05).toFixed(2), phase: 'Bas du dos toujours collé', pose }, { t: +(t0 + 1.75).toFixed(2), phase: i ? 'Position de départ' : 'Puis l’autre côté', pose: {} }]; })],
   attention: [aConfirmer('lombaire', 'Bas du dos écrasé au sol pendant tout le mouvement'), aConfirmer('pointe_g', 'Descendre la jambe seulement tant que le dos ne décolle pas'), aConfirmer('epaules', salle ? 'Bras tendus : le câble oblige les abdos à résister' : 'Lentement, en soufflant')],

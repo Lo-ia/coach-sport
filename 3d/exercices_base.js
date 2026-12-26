@@ -245,7 +245,7 @@ const rowingInverse = {
   muscles: { primaires: ['grand_dorsal', 'trapeze_moyen'], secondaires: ['deltoide_posterieur', 'biceps_brachial', 'trapeze_inferieur'],
     stabilisateurs: ['erecteurs_du_rachis', 'grand_droit'], src: ['fenwick2009', 'youdas2016'] },
   materiel: [{ type: 'barre_fixe', hauteur: 0.90, z: 0 }],
-  ancres: [{ point: 'talon_g', vers: [0, 0.02, 1.03], axes: [0, 1, 1] }],
+  ancres: [{ point: 'talon_g', vers: [0, 0.012, 1.03], axes: [0, 1, 1] }],
   base: {
     effort: 0.2,
     bassin: { pos: [0, 0.3, 0.1], tangage: -82 }, tete: { flex: 6 }, omoplate: { avant: 10 },
@@ -419,10 +419,10 @@ const pontUneJambe = {
   id: 'pont-une-jambe', nom: 'Pont fessier une jambe', famille: 'calisthenie', paire: 'hip-thrust',
   muscles: { primaires: ['grand_fessier', 'moyen_fessier'], secondaires: ['ischio_jambiers'], stabilisateurs: ['triceps_sural'], src: ['kims2026', 'elias2024'] },
   materiel: [],
-  ancres: [{ point: 'epaules', vers: [0, 0.125, -0.35], axes: [0, 1, 1] }],
+  ancres: [{ point: 'epaules', vers: [0, 0.106, -0.35], axes: [0, 1, 1] }],
   base: {
     effort: 0.2,
-    bassin: { pos: [0, 0.12, 0.1], tangage: -89 }, tete: { flex: 8 },
+    bassin: { pos: [0, 0.12, 0.1], tangage: -91 }, tete: { flex: -6 },
     jambe_g: { cible: [0.11, 0.075, 0.50], pole: [0.05, 1, 0.2] }, pied_g: { lacet: 4 }, jambe_d: { flex: 48, genou: 4, abd: -4 }, pied_d: { extension: 4 },
     ...membres('bras', (c, s) => ({ sol: [0.33 * s, 0.032, 0.17], doigts: [0.1 * s, 0, 1], pole: [1 * s, 0.3, 0] })),
   },
@@ -430,8 +430,8 @@ const pontUneJambe = {
   cles: [
     { t: 0, phase: 'Dos au sol, une jambe tendue', pose: {} },
     { t: 0.3, phase: 'Poussée dans le talon', pose: {} },
-    { t: 1.05, phase: 'Épaules, hanches et genou alignés', pose: { effort: 1, bassin: { tangage: -115 }, tete: { flex: 30 }, jambe_d: { flex: 0 } } },
-    { t: 1.6, phase: 'Épaules, hanches et genou alignés', pose: { effort: 1, bassin: { tangage: -115 }, tete: { flex: 30 }, jambe_d: { flex: 0 } } },
+    { t: 1.05, phase: 'Épaules, hanches et genou alignés', pose: { effort: 1, bassin: { tangage: -115 }, tete: { flex: 37 }, jambe_d: { flex: 0 } } },
+    { t: 1.6, phase: 'Épaules, hanches et genou alignés', pose: { effort: 1, bassin: { tangage: -115 }, tete: { flex: 37 }, jambe_d: { flex: 0 } } },
     { t: 2.8, phase: 'Dos au sol', pose: {} },
   ],
   attention: [
@@ -477,7 +477,7 @@ const bulgareHalteres = fenteBulgare(true), bulgare = fenteBulgare(false);
 const incline = {
   id: 'developpe-incline', nom: 'Développé incliné haltères', famille: 'salle', paire: 'pompe-pieds-sureleves',
   muscles: { primaires: ['grand_pectoral', 'deltoide_anterieur'], secondaires: ['triceps_brachial'], stabilisateurs: [], src: ['ridao2020'] },
-  materiel: [{ type: 'banc_incline', angle: 30, charniere: [0.43, -0.06], assise: 0.34, dossier: 0.88 }, { type: 'halteres' }],
+  materiel: [{ type: 'banc_incline', angle: 30, charniere: [0.46, -0.03], assise: 0.31, dossier: 0.88 }, { type: 'halteres' }],
   base: {
     effort: 0.2,
     bassin: { pos: [0, 0.545, 0.03], tangage: -60 }, tete: { flex: 6 }, omoplate: { avant: -10, haut: -4 },
@@ -789,7 +789,7 @@ const nordic = {
 };
 
 // ---------- Mollets debout (salle : haltères, deux pieds ; calisthénie : un pied) ----------
-const surPointe = (y, talon, un) => ({ bassin: { pos: [un ? 0.045 : 0, y, -0.055] }, pied_g: { talon }, ...(un ? {} : { pied_d: { talon } }) });
+const surPointe = (y, talon, un) => ({ bassin: { pos: [un ? 0.045 : 0, y, -0.055] }, pied_g: { talon }, jambe_g: { pointe: [un ? 0.075 : 0.12, 0.146, 0] }, ...(un ? {} : { pied_d: { talon }, jambe_d: { pointe: [-0.12, 0.146, 0] } }) });
 const mollets = (un) => ({
   id: un ? 'mollets-un-pied' : 'mollets-halteres', nom: un ? 'Mollets sur un pied' : 'Mollets debout haltères',
   famille: un ? 'calisthenie' : 'salle', paire: un ? 'mollets-halteres' : 'mollets-un-pied',
@@ -806,8 +806,8 @@ const mollets = (un) => ({
   cles: [
     { t: 0, phase: 'Talons sous la marche, mollets étirés', pose: {} },
     { t: 0.3, phase: 'Monter sur la pointe', pose: {} },
-    { t: 0.95, phase: 'Tout en haut', pose: { effort: 1, ...surPointe(1.203, 36, un) } },
-    { t: 1.4, phase: 'Tout en haut', pose: { effort: 1, ...surPointe(1.203, 36, un) } },
+    { t: 0.95, phase: 'Tout en haut', pose: { effort: 1, ...surPointe(1.189, 36, un) } },
+    { t: 1.4, phase: 'Tout en haut', pose: { effort: 1, ...surPointe(1.189, 36, un) } },
     { t: 2.5, phase: 'Descente lente', pose: {} },
     { t: 2.9, phase: 'Talons sous la marche, mollets étirés', pose: {} },
   ],
@@ -920,7 +920,7 @@ const roulette = {
   id: 'roulette', nom: 'Roulette abdominale', famille: 'salle', paire: 'planche',
   muscles: { primaires: ['abdominaux', 'obliques'], secondaires: ['grand_dorsal'], stabilisateurs: ['quadriceps'], src: ['escamilla2006'] },
   materiel: [{ type: 'roulette', rayon: 0.09 }, { type: 'tapis', centre: [0, 0.0125, -0.50], taille: [0.6, 0.025, 0.55] }],
-  ancres: [{ point: 'genou_g', vers: [0, 0.072, -0.40], axes: [0, 1, 1] }],
+  ancres: [{ point: 'genou_g', vers: [0, 0.067, -0.40], axes: [0, 1, 1] }],
   base: {
     effort: 0.3, ...roule(56, 56, 0.30), bassin: { pos: [0, 0.5, -0.4], tangage: 56 }, lombaire: { flex: 10 }, thorax: { flex: 8 }, tete: { flex: -14 }, omoplate: { avant: 12 },
     ...membres('pied', () => ({ extension: 48 })),
@@ -972,7 +972,7 @@ const ecarteJambes = (a) => membres('jambe', () => ({ flex: 78, genou: 80, abd: 
 const adducteurs = {
   id: 'adducteurs-machine', nom: 'Adducteurs à la machine', famille: 'salle', paire: 'copenhagen',
   muscles: { primaires: ['adducteurs'], secondaires: [], stabilisateurs: [], a_sourcer: true },
-  materiel: [{ type: 'banc_incline', angle: 80, charniere: [0.56, -0.135], assise: 0.40, dossier: 0.72 }, { type: 'coussins_genoux', recul: 0.108 }, { type: 'paralleles', x: 0.33, hauteur: 0.62, long: 0.20, z: -0.07 }],
+  materiel: [{ type: 'banc_incline', angle: 80, charniere: [0.56, -0.083], assise: 0.35, dossier: 0.72 }, { type: 'coussins_genoux', recul: 0.108 }, { type: 'paralleles', x: 0.33, hauteur: 0.62, long: 0.20, z: -0.07 }],
   base: {
     effort: 0.2, bassin: { pos: [0, 0.655, 0], tangage: -9 }, tete: { flex: 6 },
     ...ecarteJambes(34), ...membres('pied', () => ({ extension: 0 })),
@@ -1020,11 +1020,11 @@ const copenhagen = {
 const rowingUnBras = {
   id: 'rowing-un-bras', nom: 'Rowing un bras haltère', famille: 'salle', paire: 'rowing-archer',
   muscles: { primaires: ['grand_dorsal', 'trapeze_moyen'], secondaires: ['deltoide_posterieur', 'biceps_brachial'], stabilisateurs: ['obliques', 'erecteurs_du_rachis'], src: ['fenwick2009', 'saeterbakken2015'] },
-  materiel: [{ type: 'banc', centre: [0.15, 0.225, 0.20], taille: [0.30, 0.45, 1.20] }, { type: 'halteres', cotes: ['d'] }],
+  materiel: [{ type: 'banc', centre: [0.15, 0.240, 0.20], taille: [0.30, 0.48, 1.20] }, { type: 'halteres', cotes: ['d'] }],
   base: {
     effort: 0.25, bassin: { pos: [0.03, 0.955, -0.05], tangage: 84 }, lombaire: { flex: -3 }, thorax: { flex: -2 }, tete: { flex: -18 }, omoplate: { avant: 8 },
     jambe_g: { flex: 84, genou: 96, abd: -2 }, pied_g: { extension: 48 }, jambe_d: { cible: [-0.20, 0.075, -0.13] }, pied_d: { lacet: 10 },
-    bras_g: { sol: [0.19, 0.482, 0.46], doigts: [0.1, 0, 1], pole: [1, 0, -0.6] },
+    bras_g: { sol: [0.19, 0.512, 0.46], doigts: [0.1, 0, 1], pole: [1, 0, -0.6] },
     bras_d: { vers: [0, -0.55, 0.03], pole: [-0.35, 0.6, -1], paume: [1, 0, 0], main: 'barre' },
   },
   regards: [[0, 'determine', { dy: 0.1 }], [0.4, 'force'], [1.15, 'clin'], [1.6, 'concentre', { fondu: 0.6 }], [2.6, 'souffle']],
@@ -1046,7 +1046,7 @@ const rowingUnBras = {
 const rowingArcher = {
   ...rowingInverse, id: 'rowing-archer', nom: 'Rowing archer', paire: 'rowing-un-bras',
   materiel: [{ type: 'barre_fixe', hauteur: 0.90, z: 0, demi: 0.95 }],
-  ancres: [{ point: 'talons', vers: [0, 0.02, 1.03] }],   // pieds fixes : le corps pivote autour des talons
+  ancres: [{ point: 'talons', vers: [0, 0.012, 1.03] }],   // pieds fixes : le corps pivote autour des talons
   base: { ...rowingInverse.base, ...membres('bras', (c, s) => ({ prise: 0.53, pole: [0.75 * s, -0.8, 0.1], extension: 2 })), bassin: { pos: [0, 0.3, 0.1], tangage: -80 } },
   regards: [[0, 'calme', { dy: -0.1 }], [0.4, 'determine', { dx: 0.2 }], [0.8, 'force'], [1.4, 'clin'], [1.8, 'concentre', { fondu: 0.6 }], [2.7, 'souffle']],
   cles: [

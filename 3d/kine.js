@@ -7,7 +7,8 @@ import { M, aConfirmer, cycle, regardsCycle, ex } from './exercices_suite.js';
 
 const rad = Math.PI / 180, sin = (a) => Math.sin(a * rad), cos = (a) => Math.cos(a * rad);
 const TAPIS = 0.025, tapis = (cz = 0.05, l = 2.0, cx = 0) => ({ type: 'tapis', centre: [cx, 0.0125, cz], taille: [0.75, TAPIS, l] });
-const tapisCote = { type: 'tapis', centre: [-0.1, 0.0125, 0.05], taille: [1.95, TAPIS, 0.75] };
+const oreiller = (h = 0.152, x = 0.72, z = 0.02) => ({ type: 'boite', centre: [x, 0.025 + h / 2, z], taille: [0.24, h, 0.32], mat: 'serviette' });   // cale la tête dans l'axe, couché sur le côté
+const tapisCote = { type: 'tapis', centre: [-0.1, 0.0125, 0.17], taille: [1.95, TAPIS, 0.95] };
 const kine = (id, nom, muscles, k, o) => ex(id, nom, 'kine', null, muscles, { kine: k, ...o });
 const dit = (point, texte, ...src) => ({ point, texte, src });
 // Tenir une position (étirement, équilibre) : entrer doucement, rester, revenir.
@@ -17,15 +18,15 @@ const regardsDoux = [[0, 'calme'], [0.5, 'concentre'], [1.7, 'souffle'], [3.2, '
 // ---------- Poses de départ ----------
 const brasRepos = membres('bras', (c, s) => ({ vers: [0.20 * s, -0.515, 0.06], pole: [0.5 * s, -0.2, -1], paume: [-s, 0, -0.2] }));
 const mainsHanches = membres('bras', (c, s) => ({ vers: [0.045 * s, -0.385, 0.0], buste: true, pole: [s, 0, -0.5], poleTorse: true, paume: [0, 0.6, -0.8], extension: 65 }));
-const surDos = { bassin: { pos: [0, 0.150, 0], tangage: -90 }, lombaire: { flex: 2 }, tete: { flex: 5 } };
+const surDos = { bassin: { pos: [0, 0.128, 0], tangage: -92 }, lombaire: { flex: 2 }, tete: { flex: -14 } };
 const brasSol = membres('bras', (c, s) => ({ sol: [0.31 * s, 0.057, 0.0], doigts: [0.1 * s, 0, 1], pole: [s, 0.15, 0] }));
 const piedPose = (c, z = 0.46, x = 0.11, y = 0.100) => ({ ['jambe_' + c]: { cible: [x * S(c), y, z], pole: [0.05 * S(c), 1, 0.3] }, ['pied_' + c]: { lacet: 3, talon: 0 } });
 const jambeSol = (c) => ({ ['jambe_' + c]: { flex: -3, genou: 2, abd: -4 }, ['pied_' + c]: { extension: 12 } });
 // Assis par terre, jambes devant, mains en appui derrière. t : inclinaison du bassin.
-const assisSol = (t = -25) => ({ bassin: { pos: [0, 0.125, 0], tangage: t }, lombaire: { flex: 6 }, thorax: { flex: 4 }, tete: { flex: 10 }, ...membres('bras', (c, s) => ({ sol: [0.25 * s, 0.032, -0.40], doigts: [0.5 * s, 0, -1], pole: [0.4 * s, 0.2, -1] })) });
+const assisSol = (t = -25) => ({ bassin: { pos: [0, 0.118, 0], tangage: t }, lombaire: { flex: 6 }, thorax: { flex: 4 }, tete: { flex: 10 }, ...membres('bras', (c, s) => ({ sol: [0.25 * s, 0.020, -0.40], doigts: [0.5 * s, 0, -1], pole: [0.4 * s, 0.2, -1] })) });
 const jambeDevant = (c, t, a = -2, genou = 0, ext = 0) => ({ ['jambe_' + c]: { flex: 90 + t + a, genou, abd: -4 }, ['pied_' + c]: { extension: ext } });
-const quatrePattes = (t = 84) => ({ bassin: { pos: [0, 0.520, 0], tangage: t }, tete: { flex: -12 }, omoplate: { avant: 8 }, ...membres('jambe', () => ({ flex: t, genou: 90, abd: -5 })), ...membres('pied', () => ({ extension: 62 })), ...membres('bras', (c, s) => ({ sol: [0.20 * s, 0.057, 0.49], doigts: [0.1 * s, 0, 1], pole: [0.5 * s, 0.1, -1] })) });
-const surCote = { bassin: { pos: [0, 0.275, 0], roulis: -90 }, tete: { incl: 18 }, bras_g: { vers: [0.50, -0.005, 0.22], pole: [0.2, 0, 1], paume: [0, 1, 0] }, bras_d: { sol: [0.34, 0.057, 0.32], doigts: [0.5, 0, 0.9], pole: [-1, 0.5, 0.2] } };
+const quatrePattes = (t = 84) => ({ bassin: { pos: [0, 0.503, 0], tangage: t }, tete: { flex: -12 }, omoplate: { avant: 8 }, ...membres('jambe', () => ({ flex: t, genou: 90, abd: -5 })), ...membres('pied', () => ({ extension: 62 })), ...membres('bras', (c, s) => ({ sol: [0.20 * s, 0.057, 0.49], doigts: [0.1 * s, 0, 1], pole: [0.5 * s, 0.1, -1] })) });
+const surCote = { bassin: { pos: [0, 0.262, 0], roulis: -88.8 }, tete: { incl: 0 }, bras_g: { sol: [0.50, 0.062, 0.48], doigts: [0, 0, 1], normale: [0, 1, 0], pole: [-1, 0.1, 0] }, bras_d: { sol: [0.24, 0.057, 0.30], doigts: [0.5, 0, 0.9], pole: [-1, 0.3, 0.6] } };
 const marche = { type: 'banc', centre: [0, 0.07, 0.13], taille: [0.75, 0.14, 0.32] }, rampe = { type: 'barre_fixe', hauteur: 1.24, z: 0.40 };
 const mainsRampe = membres('bras', (c, s) => ({ prise: 0.21, pole: [0.4 * s, -1, -0.4], extension: 0 }));
 
@@ -38,17 +39,17 @@ const equilibre = kine('equilibre-un-pied', 'Équilibre sur un pied', M(['moyen_
     attention: [aConfirmer('genou_g', 'Genou à peine plié, au-dessus du pied'), aConfirmer('pointe_g', 'Pied bien à plat : talon, gros et petit orteil au sol'), aConfirmer('bassin', 'Bassin horizontal, près d’un mur pour se rattraper')],
   });
 const phasesMollet = (haut, bas, plie) => {
-  const g = (y, talon, z = -0.055) => ({ bassin: { pos: [0.02, y, z] }, pied_g: { talon } }), leve = { jambe_d: { pointe: [-0.12, 0.30, -0.16] }, pied_d: { talon: 66 } }, z = plie ? -0.09 : -0.055;
+  const g = (y, talon, z = -0.055) => ({ bassin: { pos: [0.02, y, z] }, pied_g: { talon }, jambe_g: { pointe: [0.11, talon < 0 ? 0.153 : 0.146, 0] } }), leve = { jambe_d: { pointe: [-0.12, 0.30, -0.16] }, pied_d: { talon: 66 } }, z = plie ? -0.09 : -0.055;
   return [{ t: 0, phase: 'Monter sur les deux pieds', pose: {} }, { t: 0.5, phase: 'Lever l’autre pied', pose: {} }, { t: 0.95, phase: 'Lever l’autre pied', pose: { ...g(haut, 34, z), ...leve, bassin: { pos: [0.045, haut, z] } } },
     { t: 1.15, phase: 'Descendre sur un pied, en 3 secondes', pose: { effort: 0.8, ...leve, bassin: { pos: [0.045, haut, z] } } }, { t: 3.3, phase: 'Descendre sur un pied, en 3 secondes', pose: { effort: 1, ...g(bas, -14, z), ...leve, bassin: { pos: [0.045, bas, z] } } }, { t: 3.6, phase: 'Talon sous la marche', pose: { effort: 0.8, ...g(bas, -14, z), ...leve, bassin: { pos: [0.045, bas, z] } } },
-    { t: 4.0, phase: 'Reposer l’autre pied', pose: { effort: 0.4, ...g(bas, -14, z), pied_d: { talon: -14 } } }, { t: 4.7, phase: 'Remonter à deux pieds', pose: {} }];
+    { t: 4.0, phase: 'Reposer l’autre pied', pose: { effort: 0.4, ...g(bas, -14, z), pied_d: { talon: -14 }, jambe_d: { pointe: [-0.11, 0.153, 0] } } }, { t: 4.7, phase: 'Remonter à deux pieds', pose: {} }];
 };
 const descente = (plie) => kine(plie ? 'descente-mollet-plie' : 'descente-mollet', plie ? 'Descente de mollet, genou plié' : 'Descente de mollet, genou tendu', M(['triceps_sural'], plie ? ['quadriceps'] : [], [], ['alfredson1998', 'reid2012']),
   { but: plie ? 'Tendon d’Achille : charger le muscle profond du mollet.' : 'Tendon d’Achille ou mollet : remettre de la charge, lentement.', dose: [3, '15 par jambe', 60, 'Dans l’étude : matin et soir pendant 12 semaines'], doseSrc: ['alfredson1998', 'habets2021'], src: ['alfredson1998', 'habets2021', 'devos2021', 'silbernagel2007', 'reid2012'], prudence: 'Douleur au talon même, là où le tendon s’attache ? Reste à plat au sol, sans descendre sous la marche.' }, {
     materiel: [marche, rampe],
-    base: { effort: 0.3, tete: { flex: -3 }, bassin: { pos: [0.0, plie ? 1.135 : 1.203, plie ? -0.09 : -0.055], tangage: 3 }, ...membres('jambe', (c, s) => ({ pointe: [0.11 * s, 0.156, 0] })), ...membres('pied', () => ({ lacet: 5, talon: 34, orteilsAuSol: true })), ...mainsRampe },
+    base: { effort: 0.3, tete: { flex: -3 }, bassin: { pos: [0.0, plie ? 1.135 : 1.189, plie ? -0.09 : -0.055], tangage: 3 }, ...membres('jambe', (c, s) => ({ pointe: [0.11 * s, 0.146, 0] })), ...membres('pied', () => ({ lacet: 5, talon: 34, orteilsAuSol: true })), ...mainsRampe },
     regards: [[0, 'determine'], [1.1, 'concentre'], [2.2, 'force'], [3.6, 'souffle'], [4.2, 'content']],
-    cles: phasesMollet(plie ? 1.135 : 1.203, plie ? 1.020 : 1.095, plie),
+    cles: phasesMollet(plie ? 1.135 : 1.189, plie ? 1.020 : 1.095, plie),
     attention: [dit('genou_g', plie ? 'Genou plié du début à la fin' : 'Genou tendu du début à la fin', 'alfredson1998'), dit('talon_g', 'Descendre sur un pied, remonter avec les deux', 'alfredson1998'), dit('pointe_g', 'Trop facile et sans douleur : ajouter du poids dans un sac à dos', 'habets2021')],
   });
 const molletServiette = kine('mollet-serviette', 'Mollet, orteils sur une serviette', M(['triceps_sural'], [], [], ['rathleff2015']),
@@ -116,15 +117,15 @@ const descenteMarche = kine('descente-marche', 'Descente de marche', M(['quadric
 // ---------- Hanche et adducteurs ----------
 const coquille = kine('coquille', 'Coquille', M(['moyen_fessier', 'grand_fessier'], [], [], ['selkowitz2013', 'distefano2009']),
   { but: 'Réveiller les fessiers sans charger la hanche ni le genou.', dose: [3, '15 par jambe', 45, 'Trop facile ? Élastique au-dessus des genoux'], src: ['selkowitz2013', 'distefano2009'] }, {
-    materiel: [tapisCote], angle: [-0.45, 0.42, 1],
-    base: { effort: 0.2, ...surCote, jambe_g: { flex: 45, genou: 85, abd: -5 }, pied_g: { extension: 14 }, jambe_d: { cible: [-0.665, 0.190, 0.03], pole: [-0.2, 0.12, 1] }, pied_d: { suitJambe: 14 } },
+    materiel: [tapisCote, oreiller()], angle: [-0.45, 0.42, 1],
+    base: { effort: 0.2, ...surCote, jambe_g: { flex: 45, genou: 85, abd: 2, rot: 5 }, pied_g: { extension: 14 }, jambe_d: { cible: [-0.665, 0.190, 0.03], pole: [-0.2, 0.12, 1] }, pied_d: { suitJambe: 14 } },
     regards: regardsCycle(0.3, 0.8, 0.4), cles: cycle(['Sur le côté, genoux pliés', 'Ouvrir le genou du haut', 'Pieds joints, bassin immobile', 'Refermer lentement'], null, { jambe_d: { pole: [0.1, 1.05, 1] } }, { d: 0.3, a: 0.8, tenue: 0.5, r: 1.2 }),
     attention: [aConfirmer('bassin', 'Le bassin ne roule pas vers l’arrière : ouvrir moins, mais propre'), aConfirmer('cheville_d', 'Les pieds restent l’un sur l’autre'), aConfirmer('genou_d', 'L’effort se sent sur le côté de la fesse')],
   });
 const abduction = kine('abduction-allonge', 'Lever de jambe sur le côté', M(['moyen_fessier'], ['grand_fessier'], ['obliques'], ['distefano2009']),
   { but: 'Renforcer le côté de la hanche, qui tient le bassin quand on court.', dose: [3, '12 par jambe', 45], src: ['distefano2009', 'neal2024'] }, {
-    materiel: [tapisCote], angle: [-0.45, 0.42, 1],
-    base: { effort: 0.2, ...surCote, jambe_g: { flex: 35, genou: 65, abd: -5 }, pied_g: { extension: 14 }, jambe_d: { flex: -3, genou: 1, abd: -9 }, pied_d: { extension: 2 } },
+    materiel: [tapisCote, oreiller()], angle: [-0.45, 0.42, 1],
+    base: { effort: 0.2, ...surCote, jambe_g: { flex: 35, genou: 65, abd: 2, rot: 5 }, pied_g: { extension: 14 }, jambe_d: { flex: -3, genou: 1, abd: -9 }, pied_d: { extension: 2 } },
     regards: regardsCycle(0.3, 0.9, 0.5), cles: cycle(['Jambe du haut tendue', 'Lever la jambe', 'Tenir 1 seconde', 'Descendre lentement'], null, { jambe_d: { abd: 26, flex: -5 } }, { d: 0.3, a: 0.9, tenue: 0.6, r: 1.4 }),
     attention: [aConfirmer('pointe_d', 'Pointe de pied vers l’avant, pas vers le plafond'), aConfirmer('genou_d', 'Jambe dans l’axe du corps, plutôt un peu en arrière'), aConfirmer('bassin', 'Bassin immobile, épaules et hanches empilées')],
   });
@@ -141,7 +142,7 @@ const pontPose = (t, tete) => ({ bassin: { tangage: t }, tete: { flex: tete } })
 const pont = (ballon) => kine(ballon ? 'ballon-genoux' : 'pont-fessier', ballon ? 'Serrer un ballon entre les genoux' : 'Pont fessier', ballon ? M(['adducteurs'], ['abdominaux'], [], ['holmich1999', 'pippas2025']) : M(['grand_fessier'], ['ischio_jambiers'], ['erecteurs_du_rachis', 'moyen_fessier'], ['selkowitz2013']),
   ballon ? { but: 'Douleur d’aine, reprise après une élongation des adducteurs.', dose: [2, '10', 60, 'Serrer 5 à 10 s ; 2 fois par semaine'], rythmeSrc: ['pippas2025'], src: ['pippas2025', 'holmich1999'], prudence: 'Une gêne légère est acceptable ; si elle monte, serre moins fort.' }
     : { but: 'Fessiers et arrière des cuisses, en douceur, pour le dos et les ischios.', dose: [3, '12', 45, 'Trop facile ? Passe au pont sur une jambe'], src: ['selkowitz2013', 'george2021'] }, {
-    materiel: ballon ? [tapis(), { type: 'ballon', rayon: 0.115, entre: ['genou_g', 'genou_d'], d: [0, -0.03, 0.02] }] : [tapis()], ...(ballon ? {} : { ancres: [{ point: 'epaules', vers: [0, 0.150, -0.47], axes: [0, 1, 1] }] }),
+    materiel: ballon ? [tapis(), { type: 'ballon', rayon: 0.115, entre: ['genou_g', 'genou_d'], d: [0, -0.03, 0.02] }] : [tapis()], ...(ballon ? {} : { ancres: [{ point: 'epaules', vers: [0, 0.131, -0.47], axes: [0, 1, 1] }] }),
     base: { effort: 0.2, ...surDos, tete: { flex: 8 }, ...membres('jambe', (c, s) => ({ cible: [(ballon ? 0.15 : 0.12) * s, 0.100, 0.40], pole: [(ballon ? 0.13 : 0.05) * s, 1, 0.3] })), ...membres('pied', () => ({ lacet: 4 })), ...brasSol },
     regards: ballon ? regardsCycle(0.3, 0.5, 1.6, 'force') : regardsCycle(0.3, 0.8, 0.6),
     cles: ballon ? cycle(['Ballon entre les genoux', 'Serrer progressivement', 'Tenir 5 à 10 secondes', 'Relâcher doucement'], null, membres('jambe', (c, s) => ({ pole: [0.085 * s, 1, 0.3] })), { d: 0.3, a: 0.6, tenue: 1.8, r: 0.7 })
@@ -209,8 +210,8 @@ const chatVache = kine('chat-vache', 'Dos rond, dos creux', M(['erecteurs_du_rac
   });
 const bascule = kine('bascule-bassin', 'Bascule du bassin', M(['abdominaux'], ['grand_fessier']),
   { but: 'Premier mouvement quand le dos est bloqué : petit et sans douleur.', dose: [2, '12', 20], src: ['george2021'] }, {
-    materiel: [tapis()], base: { effort: 0.1, ...surDos, lombaire: { flex: -9 }, thorax: { flex: 5 }, bassin: { pos: [0, 0.160, 0], tangage: -84 }, ...piedPose('g', 0.42), ...piedPose('d', 0.42), ...brasSol },
-    regards: regardsCycle(0.3, 0.9, 0.6, 'souffle'), cles: cycle(['Bas du dos légèrement creusé', 'Écraser le bas du dos au sol', 'Tenir 3 secondes en soufflant', 'Relâcher'], null, { bassin: { pos: [0, 0.158, 0.012], tangage: -102 }, lombaire: { flex: 10 }, thorax: { flex: 2 } }, { d: 0.3, a: 0.9, tenue: 0.9, r: 1.0 }),
+    materiel: [tapis()], base: { effort: 0.1, ...surDos, lombaire: { flex: -9 }, thorax: { flex: 5 }, bassin: { pos: [0, 0.134, 0], tangage: -86 }, ...piedPose('g', 0.42), ...piedPose('d', 0.42), ...brasSol },
+    regards: regardsCycle(0.3, 0.9, 0.6, 'souffle'), cles: cycle(['Bas du dos légèrement creusé', 'Écraser le bas du dos au sol', 'Tenir 3 secondes en soufflant', 'Relâcher'], null, { bassin: { pos: [0, 0.141, 0.012], tangage: -104 }, lombaire: { flex: 10 }, thorax: { flex: 4 }, tete: { flex: -10 } }, { d: 0.3, a: 0.9, tenue: 0.9, r: 1.0 }),
     attention: [aConfirmer('lombaire', 'Le creux du dos vient toucher le sol'), aConfirmer('bassin', 'Mouvement petit : seul le bassin roule, les fesses restent posées')],
   });
 const mckenzie = kine('extension-mckenzie', 'Extension du dos, bras au sol', M(['abdominaux'], []),
@@ -225,21 +226,21 @@ const genouxPoitrine = kine('genoux-poitrine', 'Genoux vers la poitrine', M(['er
   { but: 'Relâcher le bas du dos, surtout si se pencher en avant soulage.', dose: [3, '30 s', 15], src: ['turci2023', 'long2004'], etire: true }, {
     materiel: [tapis()],
     base: { effort: 0.1, ...surDos, omoplate: { avant: 14 }, tete: { flex: 6 }, ...membres('jambe', () => ({ flex: 116, genou: 126, abd: -2 })), ...membres('pied', () => ({ extension: 22 })), ...mainsTibias(0.612, -0.150) },
-    regards: regardsDoux, cles: tenir(['Mains sur les genoux', 'Ramener les genoux', 'Rester, respirer lentement'], { bassin: { pos: [0, 0.165, 0], tangage: -103 }, lombaire: { flex: 14 }, ...membres('jambe', () => ({ flex: 122, genou: 132 })), ...mainsTibias(0.545, -0.255) }),
+    regards: regardsDoux, cles: tenir(['Mains sur les genoux', 'Ramener les genoux', 'Rester, respirer lentement'], { bassin: { pos: [0, 0.142, 0], tangage: -103 }, lombaire: { flex: 14 }, ...membres('jambe', () => ({ flex: 122, genou: 132 })), ...mainsTibias(0.545, -0.255) }),
     attention: [aConfirmer('lombaire', 'Le bas du dos s’arrondit et se pose'), aConfirmer('epaules', 'Épaules et tête relâchées au sol'), aConfirmer('genou_g', 'Mal aux genoux ? Tenir l’arrière des cuisses')],
   });
 const genouxCote = (k) => ({ bassin: { vrille: 34 * k }, lombaire: { rot: -26 * k }, thorax: { rot: -8 * k }, tete: { rot: -14 * k }, jambe_g: { pole: [0.05 + 1.35 * k, 1, 0.3] }, jambe_d: { pole: [-0.05 + 1.35 * k, 1, 0.3] } });
 const rotationGenoux = kine('rotation-genoux', 'Rotation des genoux', M(['obliques', 'erecteurs_du_rachis'], ['moyen_fessier']),
   { but: 'Redonner de la rotation au bas du dos, en douceur.', dose: [2, '10 par côté', 20], src: ['turci2023'], etire: true }, {
     materiel: [tapis()],
-    base: { effort: 0.1, ...surDos, ...piedPose('g', 0.42, 0.06), ...piedPose('d', 0.42, 0.06), ...membres('bras', (c, s) => ({ sol: [0.70 * s, 0.045, -0.42], doigts: [s, 0, 0], normale: [0, 1, 0], pole: [0, -0.2, 1] })) },
+    base: { effort: 0.1, ...surDos, ...piedPose('g', 0.42, 0.06), ...piedPose('d', 0.42, 0.06), ...membres('bras', (c, s) => ({ sol: [0.70 * s, 0.022, -0.42], doigts: [s, 0, 0], normale: [0, 1, 0], pole: [0, -0.2, 1] })) },
     regards: [[0, 'calme'], [0.6, 'concentre', { dx: -0.12 }], [2.2, 'souffle'], [3.0, 'concentre', { dx: 0.12 }], [4.6, 'content']],
     cles: [['Genoux pliés, bras écartés', {}, 0], ['Laisser descendre les genoux', genouxCote(1), 1.3], ['Laisser descendre les genoux', genouxCote(1), 1.8], ['Puis de l’autre côté', genouxCote(-1), 3.9], ['Puis de l’autre côté', genouxCote(-1), 4.4], ['Genoux pliés, bras écartés', {}, 5.6]].map(([phase, pose, t]) => ({ t, phase, pose })),
     attention: [aConfirmer('epaules', 'Les deux épaules restent au sol'), aConfirmer('genou_g', 'Genoux ensemble, sans forcer en bas')],
   });
 const enfant = kine('posture-enfant', 'Posture de l’enfant', M(['erecteurs_du_rachis', 'grand_dorsal'], ['grand_fessier']),
   { but: 'Se relâcher : dos, hanches et épaules, en fin de séance.', dose: [2, '30 s', 15], src: ['turci2023'], prudence: 'À éviter si le genou est gonflé ou opéré récemment.', etire: true }, {
-    materiel: [tapis(0.0, 1.9)], ancres: [{ point: 'genou_g', vers: [0, 0.072, -0.10], axes: [0, 1, 1] }],
+    materiel: [tapis(0.0, 1.9)], ancres: [{ point: 'genou_g', vers: [0, 0.060, -0.10], axes: [0, 1, 1] }],
     base: { effort: 0.1, ...quatrePattes(), bassin: { pos: [0, 0.520, -0.10], tangage: 84 }, ...membres('jambe', () => ({ flex: 84, genou: 90, abd: 2 })), ...membres('bras', (c, s) => ({ sol: [0.20 * s, 0.057, 0.46], doigts: [0.1 * s, 0, 1], pole: [0.6 * s, 0.3, -1] })) },
     regards: regardsDoux, cles: tenir(['À quatre pattes', 'Reculer les fesses vers les talons', 'Rester, respirer dans le dos'], { bassin: { tangage: 80 }, lombaire: { flex: 13 }, thorax: { flex: 6 }, tete: { flex: 4 }, omoplate: { avant: 0, haut: 8 }, ...membres('jambe', () => ({ flex: 134, genou: 146 })) }, { milieu: { bassin: { tangage: 92 }, lombaire: { flex: 9 }, ...membres('jambe', () => ({ flex: 118, genou: 116 })) } }),
     attention: [aConfirmer('bassin', 'Fesses vers les talons, sans forcer'), aConfirmer('main_g', 'Mains loin devant, épaules relâchées'), aConfirmer('genou_g', 'Genoux écartés si le ventre gêne')],
@@ -297,10 +298,10 @@ const pompePlus = kine('pompe-omoplates', 'Pompe des omoplates', M(['dentele_ant
   });
 const flexionNuque = kine('flexion-nuque', 'Petit oui de la tête', M(['trapeze'], [], [], ['blomgren2018']),
   { but: 'Réveiller les muscles profonds du cou, contre les douleurs de nuque.', dose: [3, '10', 30, 'Tenir 5 à 10 s à chaque fois'], src: ['blomgren2018', 'iqbal2021'], prudence: 'Vertiges, fourmis dans le bras ou mal de tête brutal : arrête et consulte.' }, {
-    materiel: [tapis(), { type: 'boite', centre: [0, 0.062, -0.71], taille: [0.30, 0.08, 0.20], mat: 'serviette' }],
-    base: { effort: 0.1, ...surDos, tete: { flex: -4 }, ...piedPose('g'), ...piedPose('d'), ...brasSol },
+    materiel: [tapis(), { type: 'boite', centre: [0, 0.050, -0.71], taille: [0.30, 0.050, 0.20], mat: 'serviette' }],
+    base: { effort: 0.1, ...surDos, tete: { flex: -2 }, ...piedPose('g'), ...piedPose('d'), ...brasSol },
     regards: [[0, 'calme'], [0.4, 'concentre', { dy: -0.12 }], [1.6, 'souffle', { dy: -0.12 }], [2.8, 'content']],
-    cles: cycle(['Allongé, regard au plafond', 'Rentrer doucement le menton', 'Tenir, cou long', 'Relâcher'], null, { effort: 0.3, tete: { flex: 13 } }, { d: 0.3, a: 0.9, tenue: 1.5, r: 0.9 }),
+    cles: cycle(['Allongé, regard au plafond', 'Rentrer doucement le menton', 'Tenir, cou long', 'Relâcher'], null, { effort: 0.3, tete: { flex: 8 } }, { d: 0.3, a: 0.9, tenue: 1.5, r: 0.9 }),
     attention: [aConfirmer('tete', 'La tête reste posée : elle roule, elle ne se soulève pas'), aConfirmer('nuque', 'Les muscles visés sont devant le cou, en profondeur (non dessinés ici)'), aConfirmer('epaules', 'Effort léger, gorge et épaules souples')],
   });
 const poignet = kine('poignet-excentrique', 'Descente lente du poignet', M(['avant_bras'], [], [], ['yoon2021', 'tyler2010']),
@@ -337,7 +338,7 @@ const quadriceps = kine('etirement-quadriceps', 'Étirement de l’avant de la c
 const psoas = kine('etirement-psoas', 'Étirement de l’avant de la hanche', M(['quadriceps'], [], ['grand_fessier'], ['winters2004']),
   { but: 'Hanche raide devant (position assise, course) : ouvrir la foulée.', dose: [2, '30 s par jambe', 15], src: ['winters2004', 'warneke2025', 'ingram2025'], etire: true }, {
     materiel: [tapis(-0.15, 1.5)], ancres: [{ point: 'genou_g', vers: [0, 0.072, -0.08], axes: [0, 1, 1] }],
-    base: { effort: 0.2, bassin: { pos: [0, 0.520, -0.08], tangage: 0 }, jambe_g: { flex: 0, genou: 90, abd: -4 }, pied_g: { extension: 60 }, jambe_d: { cible: [-0.13, 0.100, 0.42], pole: [-0.05, 0.6, 1] }, pied_d: { lacet: 3 }, ...mainsHanches },
+    base: { effort: 0.2, bassin: { pos: [0, 0.520, -0.08], tangage: 0 }, jambe_g: { flex: 0, genou: 90, abd: -4 }, pied_g: { extension: 66 }, jambe_d: { cible: [-0.13, 0.100, 0.42], pole: [-0.05, 0.6, 1] }, pied_d: { lacet: 3 }, ...mainsHanches },
     regards: regardsDoux, cles: tenir(['Un genou au sol, buste droit', 'Serrer la fesse, avancer le bassin', 'Tenir, buste droit'], { bassin: { tangage: -3 }, jambe_g: { flex: -27, genou: 67 } }),
     attention: [aConfirmer('bassin', 'Serrer la fesse du côté étiré avant d’avancer'), aConfirmer('lombaire', 'Sans creuser le bas du dos'), aConfirmer('hanche_g', 'Le muscle visé (psoas) est profond, non dessiné ici')],
   });
@@ -379,10 +380,10 @@ const cou = kine('etirement-cou', 'Étirement du côté du cou', M(['trapeze_sup
   });
 const livreOuvert = kine('livre-ouvert', 'Livre ouvert', M(['grand_pectoral', 'obliques'], ['erecteurs_du_rachis'], [], ['bayram2026']),
   { but: 'Rendre de la rotation au haut du dos.', dose: [2, '8 par côté', 20], src: ['bayram2026'], etire: true }, {
-    materiel: [tapisCote], angle: [-0.25, 0.55, 1],
-    base: { effort: 0.1, bassin: { pos: [0, 0.275, 0], roulis: -90 }, tete: { incl: 14 }, ...membres('jambe', () => ({ flex: 80, genou: 90, abd: -5 })), ...membres('pied', () => ({ extension: 14 })), bras_g: { sol: [0.50, 0.062, 0.48], doigts: [0, 0, 1], normale: [0, 1, 0], pole: [-1, 0.1, 0] }, bras_d: { vers: [0.02, -0.25, 0.48], pole: [-1, 0.3, 0], paume: [0, -1, -0.5] } },
+    materiel: [{ type: 'tapis', centre: [0.17, 0.0125, 0.12], taille: [1.75, TAPIS, 1.10] }, oreiller(0.138)], angle: [-0.25, 0.55, 1],
+    base: { effort: 0.1, bassin: { pos: [0, 0.257, 0], roulis: -88.8 }, tete: { incl: 0 }, jambe_g: { flex: 80, genou: 90, abd: 1, rot: 3 }, jambe_d: { flex: 80, genou: 90, abd: -15, rot: 9 }, ...membres('pied', () => ({ extension: 14 })), bras_g: { sol: [0.50, 0.062, 0.48], doigts: [0, 0, 1], normale: [0, 1, 0], pole: [-1, 0.1, 0] }, bras_d: { vers: [0.02, -0.25, 0.48], pole: [-1, 0.3, 0], paume: [0, -1, -0.5] } },
     regards: [[0, 'calme'], [0.5, 'concentre'], [1.9, 'souffle'], [3.0, 'content']],
-    cles: cycle(['Sur le côté, mains jointes devant', 'Ouvrir le bras vers l’arrière', 'Poitrine vers le plafond, souffler', 'Refermer'], { lombaire: { rot: -6 }, thorax: { rot: -30 }, tete: { rot: -18 }, bras_d: { vers: [0.02, 0.545, 0.08], pole: [-1, 0, -0.3], paume: [0, 0, 1] } }, { effort: 0.2, lombaire: { rot: -12 }, thorax: { rot: -62 }, tete: { rot: -30 }, bras_d: { vers: [0.02, 0.12, -0.535], pole: [-1, -0.3, 0], paume: [0, 1, 0.2] } }, { d: 0.4, a: 1.8, tenue: 1.0, r: 1.8 }),
+    cles: cycle(['Sur le côté, mains jointes devant', 'Ouvrir le bras vers l’arrière', 'Poitrine vers le plafond, souffler', 'Refermer'], { lombaire: { rot: -6, incl: -6 }, thorax: { rot: -30, flex: -5 }, tete: { rot: -18 }, bras_d: { vers: [0.02, 0.545, 0.08], pole: [-1, 0, -0.3], paume: [0, 0, 1] } }, { effort: 0.2, lombaire: { rot: -12, incl: -11 }, thorax: { rot: -62, flex: -5 }, tete: { rot: -30, flex: 34 }, bras_d: { vers: [0.02, 0.12, -0.535], pole: [-1, -0.3, 0], paume: [0, 1, 0.2] } }, { d: 0.4, a: 1.8, tenue: 1.0, r: 1.8 }),
     attention: [aConfirmer('genou_d', 'Les genoux restent empilés au sol'), aConfirmer('main_d', 'Les yeux suivent la main'), dit('epaules', '6 semaines d’exercices de ce type : nettement plus de rotation', 'bayram2026')],
   });
 const avantBras = kine('etirement-avant-bras', 'Étirement de l’avant-bras', M(['avant_bras'], [], [], ['shirato2017']),
