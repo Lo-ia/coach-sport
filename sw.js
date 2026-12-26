@@ -1,12 +1,12 @@
 // Mode hors connexion : l'appli entière (3D comprise) est gardée sur l'appareil. VERSION est recalculée par « node outils/qualite/version_appli.js --ecrire ».
-const VERSION = '18c3ae10ced1';
+const VERSION = 'df6827c61c98';
 // FICHIERS : sans eux l'appli ne marche pas. LOURDS : images et tout ce qui ne sert qu'à la 3D, gardés à part pour qu'un seul raté n'empêche pas le reste.
 const FICHIERS = [
   './index.html', './style.css', './manifest.webmanifest',
   './js/agenda.js', './js/appareils.js', './js/appli.js', './js/athlete.js', './js/biblio-course.js', './js/coach.js', './js/commun.js', './js/course.js', './js/editeur.js', './js/guide.js', './js/icones.js', './js/ia.js', './js/intervals.js', './js/kine.js', './js/muscu.js', './js/outils.js', './js/parcours.js', './js/partage.js', './js/relais.js', './js/seances-course.js', './js/seances.js', './js/stockage.js', './js/suivi.js', './js/synchro.js', './js/vma.js',
   './3d/exercices.js', './3d/exercices_base.js', './3d/exercices_suite.js', './3d/figures.js', './3d/sources.js', './3d/kine.js',
 ];
-const LOURDS = ['./js/vue3d.js', './3d/mouvement.js', './3d/regards.js', './3d/materiel.js', './3d/humain.js', './3d/masques.js', './vignettes.webp', './icones/icone-192.png', './icones/icone-512.png', './3d/corps_repos.json', './3d/corps_muscles.json', './3d/corps_muscles.bin', './3d/corps.glb'];
+const LOURDS = ['./js/vue3d.js', './3d/mouvement.js', './3d/regards.js', './3d/materiel.js', './3d/humain.js', './3d/masques.js', './vignettes.webp', './icones/casque-192.png', './icones/casque-512.png', './3d/corps_repos.json', './3d/corps_muscles.json', './3d/corps_muscles.bin', './3d/corps.glb'];
 const TROIS = 'https://unpkg.com/three@0.160.0/', MODULES = ['build/three.module.js', 'examples/jsm/controls/OrbitControls.js', 'examples/jsm/environments/RoomEnvironment.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/utils/BufferGeometryUtils.js'].map((f) => TROIS + f);
 const CACHE = 'coach-sport-' + VERSION;
 
