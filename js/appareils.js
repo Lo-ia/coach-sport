@@ -82,13 +82,15 @@ function memeMoi(id) {
   const l = fiches(etat); for (const [k, v] of Object.entries(l)) if (R.j[k]) R.j[k][0] = hache(v); poser(etat.coach, etat.progres); appareils.ecrire(R); planSuivi.ecrire({ ...lu, athlete: id });
 }
 // Tout se fait d'un trait, sans attente : rien ne peut changer entre la lecture et l'écriture. la : contenu des notes, ou null. ecrit : ce que contient la note la plus récente, si « la » vient de deux notes réunies.
-export function integrer(la, ecrit = la?.fiches) {
-  rattraper(); memeMoi(la?.moi); noter({ relecture: true });
+// seul : une séance ou une saisie est ouverte. Ce qui a été noté ici part quand même, mais rien ne change sur cet appareil : ce qui vient des autres sera pris après.
+export function integrer(la, ecrit = la?.fiches, seul = false) {
+  rattraper(); if (!seul) memeMoi(la?.moi); noter({ relecture: true });
   const R = appareils.lire(), avant = fiches(etat), ici = {}; for (const [k, [, d, f]] of Object.entries(R.j || {})) ici[k] = { d, v: avant[k] ?? null, ...(f ? { f } : {}) };
-  const loin = la?.fiches || {}, tout = fusionnerFiches(ici, loin), neuf = assembler(tout), mis = fiches(neuf), differe = [...new Set([...Object.keys(avant), ...Object.keys(mis)])].filter((k) => canon(avant[k]) !== canon(mis[k]));
+  const loin = la?.fiches || {}, tout = fusionnerFiches(ici, loin), paquet = { v: 1, type: 'appareils', moi: planSuivi.lire()?.athlete || la?.moi || '', fiches: tout }, aEcrire = !la || canon(tout) !== canon(ecrit); if (seul) return { recu: false, change: false, aEcrire, paquet };
+  const neuf = assembler(tout), mis = fiches(neuf), differe = [...new Set([...Object.keys(avant), ...Object.keys(mis)])].filter((k) => canon(avant[k]) !== canon(mis[k]));
   if (differe.length) poser(neuf.coach, neuf.progres);
   appareils.ecrire({ ...appareils.lire(), j: Object.fromEntries(Object.entries(tout).filter(([k, x]) => x.v === null || mis[k]).map(([k, x]) => [k, [x.v === null ? 0 : hache(mis[k]), x.d, ...(x.f ? [x.f] : [])]])) });
-  return { recu: differe.some((k) => !/^[ip]:/.test(k)), change: differe.length > 0, aEcrire: !la || canon(tout) !== canon(ecrit), paquet: { v: 1, type: 'appareils', moi: planSuivi.lire()?.athlete || la?.moi || '', fiches: tout } };
+  return { recu: differe.some((k) => !/^[ip]:/.test(k)), change: differe.length > 0, aEcrire, paquet };
 }
 
 // ---------- Notes dans Intervals ----------
@@ -129,11 +131,12 @@ async function echanger(demande) {
     const coupee = !!envoi && lu.get(ou).partiel && lu.get(ou).envoi === envoi, vues = appareils.lire().coupees || [], cours = [...lu].filter(([i, x]) => x.partiel && !siens.includes(i)).map(([i, x]) => i + (x.envoi || '')).filter((x) => !vues.includes(x));
     if (coupee) reduire(); else if (cours.length) { if (attentes < 3) { attentes++; tour--; await pause(2500); continue; } appareils.ecrire({ ...appareils.lire(), coupees: [...vues, ...cours].slice(-20) }); }   // notre note est revenue coupée ; ou un autre appareil est en train d'écrire : on l'attend un peu, une seule fois
     const lues = []; let souci = null; for (const [i, x] of lu) if (x.texte) try { lues.push({ i, envoi: x.envoi, ...(await ouvrirNotes(x.texte, k)) }); } catch (e) { if (!e.abimee) throw e; souci = e; }
-    if (!lues.length && souci) throw souci; if (occupe()) { if (demande) throw new Error('Termine d’abord ce que tu as ouvert.'); return { reporte: true }; }
+    if (!lues.length && souci) throw souci; const seul = occupe(); if (seul && demande) throw new Error('Termine d’abord ce que tu as ouvert.');
     const neuve = lues.sort((a, b) => b.n - a.n || (a.envoi < b.envoi ? -1 : 1))[0]; let fiches = neuve?.fiches;   // même ordre sur tous les appareils
     for (const x of lues) if (x !== neuve && !neuve.parents.includes(x.envoi)) fiches = fusionnerFiches(x.fiches, fiches);   // écrite sans avoir vu l'autre : on réunit les deux
-    const r = integrer(neuve ? { moi: lues.find((x) => x.moi)?.moi || '', fiches } : null, neuve?.fiches); recu ||= r.recu; if (r.change) rafraichir();
-    if (!r.aEcrire && !coupee) return { recu };   // relu à l'identique : c'est bien enregistré
+    const moi = lues.find((x) => x.moi)?.moi || '', suivi = planSuivi.lire()?.athlete; if (seul && moi && suivi && moi !== suivi) return { reporte: true };   // premier branchement : attend que rien ne soit ouvert
+    const r = integrer(neuve ? { moi, fiches } : null, neuve?.fiches, seul); recu ||= r.recu; if (r.change) rafraichir();
+    if (!r.aEcrire && !coupee) return seul ? { recu, reporte: true } : { recu };   // relu à l'identique : c'est bien enregistré
     if (!coupee) ou = siens.find((i) => !lues.some((y) => y.i === i)) || lues.findLast((y) => siens.includes(y.i)).i;   // jamais sur notre version complète la plus récente
     envoi = versTexte(crypto.getRandomValues(new Uint8Array(6))); const texte = await chiffrerTexte(await coder({ ...r.paquet, n: (neuve?.n || 0) + 1, parents: lues.map((x) => x.envoi) }), k, ETIQUETTE);
     try { await ecrireNotes(api, compteLu, nom + ou, lu.get(ou).notes, texte, envoi, TAILLES[rang()]); } catch (e) { if (!TROP.includes(e.statut)) throw e; reduire(); }
@@ -144,19 +147,19 @@ const rang = () => Math.min(appareils.lire().taille || 0, TAILLES.length - 1);
 function reduire() { const t = rang() + 1; if (t >= TAILLES.length) { appareils.ecrire({ ...appareils.lire(), taille: 0 }); throw new Error('Intervals refuse la note commune.'); } appareils.ecrire({ ...appareils.lire(), taille: t }); }
 
 // ---------- Quand ----------
-let rafraichir = () => {}, enCours = null, minuterie = 0, aJour = false, dernier = 0, souci = '';
+let rafraichir = () => {}, enCours = null, minuterie = 0, aJour = false, dernier = 0, souci = '', aPartir = true, essaye = 0, geste = 0;   // aPartir : quelque chose a changé ici et n'est pas encore envoyé
 export const etatAppareils = () => { const R = appareils.lire(); return { lien: !!(planSuivi.lire()?.cle || R.cle), cle: !!cle.lire(), arret: !!R.arret, vu: R.vu || '', souci }; };
 // Même marque sur tous les appareils reliés entre eux ; rien si celui-ci ne l'est pas.
 export const groupe = async () => (relies() ? versTexte((await empreinte('groupe ' + (await cleCommune()))).slice(0, 9)) : '');
 export const relies = () => { const e = etatAppareils(); return e.lien && e.cle && !e.arret; };
 export function mettreEnCommun(demande = false) {
-  if (!relies()) return Promise.resolve({ inactif: true }); if (enCours) return enCours; clearTimeout(minuterie); minuterie = 0; aJour = true;
+  if (!relies()) return Promise.resolve({ inactif: true }); if (enCours) return enCours; clearTimeout(minuterie); minuterie = 0; aJour = true; aPartir = false; essaye = Date.now();
   const agir = () => echanger(demande);
-  enCours = (navigator.locks ? navigator.locks.request('coach-sport-appareils', agir) : agir()).then((r) => { if (r.reporte) { aJour = false; planifier(3000); return r; } dernier = Date.now(); souci = ''; appareils.ecrire({ ...appareils.lire(), vu: new Date().toISOString() }); if (r.recu && !demande) message('Mis à jour depuis ton autre appareil.'); return r; }, (e) => { aJour = false; if (!e.reseau && e.message !== souci && !demande) message(`Appareils pas à jour. ${e.message}`, true); souci = e.message; throw e; }).finally(() => { enCours = null; dispatchEvent(new Event('appareils-a-jour')); });
+  enCours = (navigator.locks ? navigator.locks.request('coach-sport-appareils', agir) : agir()).then((r) => { if (r.reporte) { aJour = false; planifier(3000); return r; } dernier = Date.now(); souci = ''; appareils.ecrire({ ...appareils.lire(), vu: new Date().toISOString() }); if (r.recu && !demande) message('Mis à jour depuis ton autre appareil.'); return r; }, (e) => { aJour = false; aPartir = true; if (!e.reseau && e.message !== souci && !demande) message(`Appareils pas à jour. ${e.message}`, true); souci = e.message; throw e; }).finally(() => { enCours = null; dispatchEvent(new Event('appareils-a-jour')); });
   return enCours;
 }
 function planifier(delai = 1500) {
-  if (!relies()) return; clearTimeout(minuterie); minuterie = setTimeout(() => { minuterie = 0; if (navigator.onLine === false) return; if (occupe()) return planifier(3000); mettreEnCommun().then((r) => { if (!r.reporte && !aJour) planifier(); }).catch((e) => console.warn('Appareils non reliés', e.message)); }, delai);
+  if (!relies()) return; clearTimeout(minuterie); minuterie = setTimeout(() => { minuterie = 0; if (navigator.onLine === false) return; if (occupe() && !aPartir) return planifier(3000); mettreEnCommun().then((r) => { if (!r.reporte && !aJour) planifier(); }).catch((e) => { console.warn('Appareils non reliés', e.message); planifier(e.reseau ? 15000 : 120000); }); }, delai);
 }
 // Avant d'envoyer vers la montre : on part toujours de la dernière version. Renvoie faux s'il faut attendre. frais : relire maintenant, même si on vient de le faire.
 export async function avantMontre(frais = false) { if (!relies()) return true; if (occupe()) return false; if (frais && enCours) await enCours.catch(() => {}); if (!frais && aJour && !enCours && Date.now() - dernier < 60000) return true; return !(await mettreEnCommun()).reporte; }
@@ -166,8 +169,11 @@ export function arreter(oui) { appareils.ecrire({ ...appareils.lire(), arret: ou
 export function demarrerAppareils(dessiner) {
   const suivre = (f) => { try { f(); } catch (e) { console.warn('Journal des appareils non écrit', e); message('Mémoire du navigateur pleine : fais une sauvegarde puis retire d’anciennes séances.', true); } };
   rafraichir = dessiner; suivre(rattraper);
-  addEventListener('appli-enregistree', (e) => { if (e.detail?.commun) return; suivre(() => noter(aNoter.lire() || e.detail || {})); aJour = false; planifier(); });
+  addEventListener('appli-enregistree', (e) => { if (e.detail?.commun) return; suivre(() => noter(aNoter.lire() || e.detail || {})); aJour = false; aPartir = true; planifier(); });
   addEventListener('online', () => planifier(300));
-  document.addEventListener('visibilitychange', () => { if (document.hidden ? minuterie && !occupe() : Date.now() - dernier > 20000) planifier(document.hidden ? 0 : 200); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden ? minuterie && (aPartir || !occupe()) : Date.now() - dernier > 20000) planifier(document.hidden ? 0 : 200); });
+  // Appli laissée ouverte et visible : on regarde toutes les 30 secondes si l'autre appareil a noté quelque chose, pendant l'heure qui suit la dernière action.
+  const agi = () => { geste = Date.now(); }; agi(); for (const e of ['pointerdown', 'keydown']) addEventListener(e, agi, { passive: true }); addEventListener('focus', () => { agi(); if (Date.now() - dernier > 10000) planifier(200); });
+  setInterval(() => { if (!document.hidden && !enCours && !minuterie && !occupe() && Date.now() - geste < 3600000 && Date.now() - essaye > 25000) planifier(0); }, 30000);
   planifier(200);
 }
