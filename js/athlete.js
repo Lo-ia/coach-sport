@@ -1,5 +1,5 @@
 // Espace athlète : une journée à la fois. L'essentiel d'abord, le détail quand on touche.
-import { essentiel, geler, nomSeance, nommer } from './course.js';
+import { allureTexte, distanceTexte, essentiel, geler, mesureTexte, nomSeance, nommer } from './course.js';
 import { blocsVus, equivalent, exercice, familleDe, nomExo, recaler, unirRetours } from './muscu.js';
 import { bilanNote, retourPlusRecent } from './seances.js';
 import { EFFORTS, agenda, agendaVue, bibliotheque, cleCourse, confirmer, derouleCourse, essayer, fenetre, fenetrePartage, graphique, message, ouvrirExercice, telecharger, vignette } from './commun.js';
@@ -7,6 +7,7 @@ import { dureeSeance, fichierIcs } from './agenda.js';
 import { bibliothequeCourse, fenetrePlacer, placer } from './biblio-course.js';
 import { bibliothequeKine } from './kine.js';
 import { bandeauBrouillon, choisirCourse, ecranEditeur, editer, fenetreAjout } from './editeur.js';
+import { comparer, comparerFacile, couruePour, lues, resultatLu, resultatTexte } from './courses.js';
 import { resultatAttendu } from './seances-course.js';
 import { changerAllures, dernierTest, fenetreVma } from './vma.js';
 import { ecranGuide, quitterGuide } from './guide.js';
@@ -76,10 +77,10 @@ async function recevoirProgramme(p, combien, rafraichir, cle) {
 
 // ---------- Accueil : la semaine en haut, la séance du jour dessous ----------
 const sousTitre = (s, allures) => { if (s.sport === 'course') { const e = essentiel(s, allures), { nom, genre } = nommer(s, allures); return [genre, e.allure || (nom.includes(e.gros) ? '' : e.gros)].filter(Boolean).join(' · '); } const n = s.blocs.reduce((t, b) => t + b.exos.length, 0); return `${n} exercice${n > 1 ? 's' : ''}`; };
-function carte(s, allures) {
+function carte(s, allures, courue) {
   const faite = s.retour?.fait, visuel = s.sport === 'course' ? graphique(s, allures) : h('div', { class: 'apercu' }, s.blocs.flatMap((b) => b.exos).filter((x) => exercice(x.exo)).slice(0, 4).map((x) => vignette(x.exo)));
   return h('button', { class: `vedette ${s.sport}${faite ? ' faite' : ''}`, onclick: () => aller('/moi/seance/' + s.id) },
-    h('span', { class: 'genre' }, icone(faite ? 'fait' : s.sport), faite ? 'Faite' : s.sport === 'course' ? 'Course' : { salle: 'Salle', kine: 'Kiné' }[familleDe(s)] || 'Calisthénie'),
+    h('span', { class: 'genre' }, icone(faite ? 'fait' : s.sport), faite ? 'Faite' : courue ? 'Courue · à noter' : s.sport === 'course' ? 'Course' : { salle: 'Salle', kine: 'Kiné' }[familleDe(s)] || 'Calisthénie'),
     h('b', {}, nomSeance(s, allures)), h('span', { class: 'infos' }, [sousTitre(s, allures), dureeTexte(dureeSeance(s, allures))].filter((x) => x && !nomSeance(s, allures).includes(x)).join(' · ')), visuel);
 }
 const conseil = () => matchMedia('(max-width: 799px)').matches && !matchMedia('(display-mode: standalone)').matches && h('p', { class: 'aide' }, 'Astuce : « Ajouter à l’écran d’accueil » dans le menu du navigateur, puis ouvre l’appli par son icône. Sur iPhone, colle ensuite ton lien dans l’appli.');
@@ -95,7 +96,7 @@ export function ecranJour(rafraichir) {
     jourVu = d; for (const [k, b] of boutons) { b.classList.toggle('choisi', k === d); b.setAttribute('aria-pressed', k === d); }
     const duJour = l.filter((s) => s.date === d), ecart = Math.round((lireDate(d) - lireDate(j)) / 864e5), prochaine = l.find((s) => s.date > d);
     titre.textContent = { 0: 'Aujourd’hui', 1: 'Demain', '-1': 'Hier' }[ecart] || jourTexte(d).replace(/^./, (x) => x.toUpperCase()).replace(/ \d.*$/, ''); sous.textContent = jourTexte(d);
-    contenu.replaceChildren(...(duJour.length ? duJour.map((s) => carte(s, E.allures)) : [h('div', { class: 'repos-jour' }, h('b', {}, 'Repos'), prochaine && h('button', { class: 'discret', onclick: () => { montrer(prochaine.date); boutons.get(prochaine.date)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } }, `Prochaine séance ${jourTexte(prochaine.date)}`))]));
+    contenu.replaceChildren(...(duJour.length ? duJour.map((s) => carte(s, E.allures, E.direct && s.date <= j && couruePour(s, E.seances, lues(), E.allures))) : [h('div', { class: 'repos-jour' }, h('b', {}, 'Repos'), prochaine && h('button', { class: 'discret', onclick: () => { montrer(prochaine.date); boutons.get(prochaine.date)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } }, `Prochaine séance ${jourTexte(prochaine.date)}`))]));
     contenu.classList.remove('entre'); void contenu.offsetWidth; contenu.classList.add('entre');
   }
   const bande = h('div', { class: 'bande' }, semaines.map((d0) => h('div', { class: 'sept' }, JOURS.map((nom, i) => { const d = plusJours(d0, i), b = h('button', { class: d === j ? 'cejour' : '', 'aria-label': jourTexte(d), onclick: () => montrer(d) }, h('small', {}, nom[0].toUpperCase()), h('b', {}, lireDate(d).getDate()), h('span', { class: 'points-jour' }, l.filter((s) => s.date === d).map((s) => h('i', { class: s.sport + (s.retour?.fait ? ' fait' : '') })))); boutons.set(d, b); return b; }))));
@@ -129,16 +130,28 @@ export function quitterEcran() { quitterGuide(); allume = false; ecran?.release?
 const actuelle = (s) => { const x = monEspace().seances.find((q) => q.id === s.id); if (!x) throw new Error('Cette séance n’est plus dans ton agenda.'); return x; };
 const nouveauRetour = () => ({ fait: false, le: '', effort: null, douleur: null, commentaire: '', series: {}, version: '' });
 
+// Ce que la montre a enregistré, face au prévu. Rien n'est jugé si les tours ne se retrouvent pas.
+const AVIS = { bon: ['✓', 'dans l’allure'], vite: ['↑', 'plus vite'], lent: ['↓', 'moins vite'] }, bornes = (v) => `${allureTexte(v[0])}-${allureTexte(v[1])}`;
+const verdict = (allure, avis, vise) => h('div', { class: 'verdict' }, h('span', { class: 'allure' }, `${allureTexte(allure)}/km`), vise && h('small', {}, `prévu ${bornes(vise)}${avis && avis !== 'bon' ? ` · ${AVIS[avis][1]}` : ''}`));
+function carteCourue(s, c, allures) {
+  const r = comparer(s, allures, c.tours), facile = !r && comparerFacile(s, allures, c), duree = (e) => (e.mesure === 'distance' ? (x) => allureTexte(x.s) : (x) => distanceTexte(x.m));
+  return h('section', { class: 'carte courue' }, h('h2', {}, 'Couru'), h('p', { class: 'infos' }, [distanceTexte(c.m), dureeTexte(c.s), !facile && `${allureTexte((c.s * 1000) / c.m)}/km`, c.fc && `${c.fc} bpm`].filter(Boolean).join(' · ')),
+    facile && verdict(facile.allure, facile.avis, facile.vise),
+    r && r.groupes.map((g) => { const e = g.etape, moyen = !g.vise ? '' : g.moyenne < Math.floor(g.vise[0]) ? 'vite' : g.moyenne > Math.ceil(g.vise[1]) ? 'lent' : 'bon', dit = duree(e); return h('div', { class: 'groupe' }, h('b', {}, `${g.prevues > 1 ? `${g.faites.length === g.prevues ? g.prevues : `${g.faites.length}/${g.prevues}`} × ` : ''}${mesureTexte(e)}${g.faites.length === 1 ? ` · ${dit(g.faites[0])}` : ''}`), verdict(g.moyenne, moyen, g.vise),
+      g.faites.length > 1 && h('div', { class: 'fois-courues' }, g.faites.map((x, k) => h('span', { class: x.avis, 'aria-label': `Répétition ${k + 1} : ${dit(x)}${x.avis ? `, ${AVIS[x.avis][1]}` : ''}` }, h('b', {}, dit(x)), x.avis && h('i', { 'aria-hidden': 'true' }, AVIS[x.avis][0]))))); }),
+    r?.groupes.some((g) => g.faites.length > 1 && g.faites.some((x) => x.avis && x.avis !== 'bon')) && h('p', { class: 'aide' }, '↑ plus vite que prévu · ↓ moins vite'));
+}
+
 export function ecranSeance(i, rafraichir) {
   const E = monEspace(), s = E.seances.find((x) => x.id === i); if (!s) return h('p', { class: 'vide' }, 'Séance introuvable.');
   const entete = h('div', { class: 'titre-seance' }, h('button', { class: 'rond', 'aria-label': 'Retour', onclick: () => { jourVu = s.date; aller('/moi/jour'); } }, icone('gauche')), h('div', {}, h('p', { class: 'date' }, [jourTexte(s.date), nommer(s, E.allures).genre, dureeTexte(dureeSeance(s, E.allures))].filter((x) => x && !nomSeance(s, E.allures).includes(x)).join(' · ')), h('h1', {}, nomSeance(s, E.allures))));
   const consigne = s.note && h('details', { class: 'consigne' }, h('summary', {}, 'Consignes'), h('p', {}, s.note)), fait = s.retour?.fait, bilan = fait && h('button', { class: 'bilan', onclick: () => ressenti(s, rafraichir) }, icone('fait'), `Faite · effort ${s.retour.effort ?? '?'}/10${s.retour.douleur ? ` · douleur ${s.retour.douleur}/10` : ''}`);
   if (s.sport === 'course') {
-    const resultat = E.direct && resultatAttendu(s), a = E.direct && athlete(E.athlete.id);
-    return h('div', { class: 'lecture' }, entete, bilan, resultat && h('button', { class: 'mavma', onclick: () => fenetreVma(a, { attendu: resultat, fini: rafraichir }) }, h('span', {}, h('b', {}, 'Rentrer mon résultat'), h('small', {}, 'Ta VMA et tes prochaines allures se recalculent.')), icone('chrono')),
-      cleCourse(s, E.allures, nomSeance(s, E.allures)), consigne, derouleCourse(s, E.allures),
-      E.direct && !fait && h('div', { class: 'deux' }, h('button', { onclick: () => aller('/moi/modifier/' + s.id) }, 'Modifier'), h('button', { onclick: () => choisirCourse(E.allures, (q) => { placer(a, q, s.date, s.heure, s); message(`Remplacée par « ${q.titre} ».`); rafraichir(); }) }, 'Changer de séance')),
-      !fait && h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => ressenti(s, rafraichir) }, 'J’ai fait cette séance')));
+    const a = E.direct && athlete(E.athlete.id), resultat = E.direct && resultatAttendu(s), couru = E.direct && s.date <= aujourdhui() && couruePour(s, E.seances, lues(), E.allures), trouve = resultat && couru && resultatLu(s, E.allures, couru.tours, resultat);
+    return h('div', { class: 'lecture' }, entete, bilan, resultat && h('button', { class: 'mavma', onclick: () => fenetreVma(a, { attendu: trouve ? { ...trouve, lu: true } : resultat, fini: rafraichir }) }, h('span', {}, h('b', {}, 'Rentrer mon résultat'), h('small', {}, trouve ? `Lu sur ta montre : ${resultatTexte(trouve)}.` : 'Ta VMA et tes prochaines allures se recalculent.')), icone('chrono')),
+      couru && carteCourue(s, couru, E.allures), cleCourse(s, E.allures, nomSeance(s, E.allures)), consigne, derouleCourse(s, E.allures),
+      E.direct && !fait && !couru && h('div', { class: 'deux' }, h('button', { onclick: () => aller('/moi/modifier/' + s.id) }, 'Modifier'), h('button', { onclick: () => choisirCourse(E.allures, (q) => { placer(a, q, s.date, s.heure, s); message(`Remplacée par « ${q.titre} ».`); rafraichir(); }) }, 'Changer de séance')),
+      !fait && h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => ressenti(s, rafraichir) }, couru ? 'Noter mon ressenti' : 'J’ai fait cette séance')));
   }
   const famille = familleDe(s), autre = famille === 'salle' ? 'calisthenie' : 'salle', version = s.retour?.version || '', commence = Object.values(s.retour?.series || {}).some((l) => l?.some((q) => q?.fait)), bascule = s.blocs.some((b) => b.exos.some((x) => exercice(x.exo)?.famille === famille && equivalent(x.exo)));
   const choisir = essayer(async (k) => { if (k === version) return; if (commence && !(await confirmer('Changer de version ?', 'Les séries déjà notées de cette séance seront effacées.', 'Changer'))) return; const x = actuelle(s); x.retour ||= nouveauRetour(); x.retour.version = k; x.retour.series = {}; sauver(); rafraichir(); });

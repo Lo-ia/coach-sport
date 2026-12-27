@@ -74,7 +74,7 @@ export async function chercherProgramme(cle, frais = false) {
   if (!r?.ok) try { r = await fetch(`${BRUT}${nom}?v=${Math.floor(Date.now() / 60000)}`, { cache: 'no-store' }); } catch { throw new Error('Pas de connexion : tes séances seront vérifiées plus tard.'); }
   if (!r.ok) throw new Error(r.status === 404 ? 'Ce programme n’est plus en ligne : demande un nouveau lien à ton coach.' : 'Le site ne répond pas : réessaie plus tard.'); return ouvrir(await r.text(), cle);
 }
-export const avantDepot = () => attendreCommun();   // appareils reliés : on part de la version commune
+export const avantDepot = () => attendreCommun(true);   // appareils reliés : on part de la version commune
 // Le coach décide des séances à venir, et peut reporter une séance manquée. Les autres séances passées, commencées ou faites : jamais touchées.
 export function fusionnerCoach(anciennes, p, jour = aujourdhui()) {
   const ici = new Map(anciennes.map((s) => [s.id, s])), prevues = new Set(p.seances.map((s) => s.id)), b = { changees: 0, ajoutees: 0, retirees: 0, gardees: 0, surIntervals: 0 }, texte = ({ retour, ...s }) => JSON.stringify(s);

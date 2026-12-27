@@ -4,16 +4,18 @@ import * as moi from './athlete.js';
 import { confirmer, essayer, fenetre, message, telecharger } from './commun.js';
 import { icone } from './icones.js';
 import { avantMontre, avantPlan, demarrerAppareils } from './appareils.js';
+import { demarrerCourues } from './courses.js';
+import { ecranProgres } from './progres.js';
 import { demarrerRelais } from './relais.js';
 import { demarrerSynchro } from './synchro.js';
 import { demarrerSuivi } from './suivi.js';
 import { alerte, bloque, charger, debloquer, donneesAbimees, etat, sauver, surChangement } from './stockage.js';
 import { aujourdhui, h } from './outils.js';
 
-const MENUS = { coach: [['agenda', 'Agenda'], ['athletes', 'Athlètes'], ['exercices', 'Exercices'], ['reglages', 'Réglages']], moi: [['jour', 'Séances'], ['agenda', 'Agenda'], ['exercices', 'Exercices']] };
+const MENUS = { coach: [['agenda', 'Agenda'], ['athletes', 'Athlètes'], ['exercices', 'Exercices'], ['reglages', 'Réglages']], moi: [['jour', 'Séances'], ['agenda', 'Agenda'], ['progres', 'Progrès'], ['exercices', 'Exercices']] };
 const ECRANS = {
   coach: { agenda: () => coach.ecranAgenda(afficher), athletes: coach.ecranAthletes, athlete: (i) => coach.ecranAthlete(i, afficher), exercices: () => coach.ecranBibliotheque(afficher), reglages: () => coach.ecranReglages(afficher), seance: (i) => coach.ecranSeance(i, afficher) },
-  moi: { jour: () => moi.ecranJour(afficher), agenda: () => moi.ecranAgenda(afficher), exercices: moi.ecranExercices, seance: (i) => moi.ecranSeance(i, afficher), faire: (i) => moi.ecranFaire(i, afficher), modifier: moi.ecranModifier },
+  moi: { jour: () => moi.ecranJour(afficher), agenda: () => moi.ecranAgenda(afficher), progres: () => ecranProgres(afficher), exercices: moi.ecranExercices, seance: (i) => moi.ecranSeance(i, afficher), faire: (i) => moi.ecranFaire(i, afficher), modifier: moi.ecranModifier },
 };
 const racine = document.getElementById('appli');
 const choisirEspace = essayer((e) => { etat.espace = e; sauver(); location.hash = e === 'coach' ? '/coach/agenda' : '/moi/jour'; });
@@ -46,7 +48,7 @@ const fenetreSecours = () => { if (secours || !donneesAbimees()) return; secours
   secours?.fermer(); message('Garde bien ce fichier.'); } }, 'Enregistrer le fichier')], { fermee: () => { secours = null; } }); };
 addEventListener('enregistrement-bloque', fenetreSecours);
 charger();
-addEventListener('hashchange', afficher); surChangement(afficher); afficher(); if (alerte) fenetreSecours(); demarrerAppareils(afficher); demarrerSynchro(avantMontre); demarrerRelais(afficher, avantMontre); demarrerSuivi(afficher, essayer((cle) => moi.suivre(cle, afficher)), avantPlan);
+addEventListener('hashchange', afficher); surChangement(afficher); afficher(); if (alerte) fenetreSecours(); demarrerAppareils(afficher); demarrerSynchro(avantMontre); demarrerRelais(afficher, avantMontre); demarrerSuivi(afficher, essayer((cle) => moi.suivre(cle, afficher)), avantPlan); demarrerCourues(afficher);
 addEventListener('appareils-a-jour', () => document.getElementById('appareils')?.replaceWith(coach.carteAppareils()));
 addEventListener('montre-a-jour', () => { if (/^#\/coach\/agenda/.test(location.hash) && !document.querySelector('dialog[open]')) afficher(); });
 // Hors connexion : jamais actif sur le serveur de travail, pour toujours voir les derniers fichiers (sauf ?hors-ligne=1).

@@ -124,14 +124,14 @@ async function ecrireNotes(api, compte, nom, notes, texte, envoi, taille) {
   }
 }
 let compteLu = '0';   // « 0 » : le compte à qui appartient la clé
-async function echanger(demande) {
-  const k = await cleCommune(), nom = `coach-sport-${versTexte((await empreinte('note ' + k)).slice(0, 6))}-`, api = new Intervals(cle.lire()), siens = miens(); let envoi = '', ou = siens[0], attentes = 0, recu = false;
+async function echanger(demande, laCle) {
+  const k = await cleCommune(), nom = `coach-sport-${versTexte((await empreinte('note ' + k)).slice(0, 6))}-`, api = new Intervals(laCle), siens = miens(); let envoi = '', ou = siens[0], attentes = 0, recu = false;
   for (let tour = 0; tour < 8; tour++) {
     let lu; try { lu = await lireNotes(api, compteLu, nom, siens); } catch (e) { const moi = etat.coach.athletes.find((a) => a.moi)?.intervals; if (compteLu === '0' && moi && [403, 404].includes(e.statut)) { compteLu = moi; continue; } throw e; }
-    const autres = [...lu].filter(([i, x]) => x.notes.size && !siens.includes(i)).map(([, x]) => x.maj).sort(); appareils.ecrire({ ...appareils.lire(), autre: autres.length ? { le: autres.at(-1) } : null });   // pour dire si un autre appareil a déjà écrit, et quand
     const coupee = !!envoi && lu.get(ou).partiel && lu.get(ou).envoi === envoi, vues = appareils.lire().coupees || [], cours = [...lu].filter(([i, x]) => x.partiel && !siens.includes(i)).map(([i, x]) => i + (x.envoi || '')).filter((x) => !vues.includes(x));
     if (coupee) reduire(); else if (cours.length) { if (attentes < 3) { attentes++; tour--; await pause(2500); continue; } appareils.ecrire({ ...appareils.lire(), coupees: [...vues, ...cours].slice(-20) }); }   // notre note est revenue coupée ; ou un autre appareil est en train d'écrire : on l'attend un peu, une seule fois
     const lues = []; let souci = null; for (const [i, x] of lu) if (x.texte) try { lues.push({ i, envoi: x.envoi, ...(await ouvrirNotes(x.texte, k)) }); } catch (e) { if (!e.abimee) throw e; souci = e; }
+    const ailleurs = (i) => i.length > 1 && !siens.includes(i), autres = lues.filter((x) => ailleurs(x.i)).map((x) => lu.get(x.i).maj).sort(); if (autres.length || ![...lu].some(([i, x]) => ailleurs(i) && x.partiel)) appareils.ecrire({ ...appareils.lire(), autre: autres.length ? { le: autres.at(-1) } : null });   // pour dire si un autre appareil a déjà écrit, et quand
     if (!lues.length && souci) throw souci; const seul = occupe(); if (seul && demande) throw new Error('Termine d’abord ce que tu as ouvert.');
     const neuve = lues.sort((a, b) => b.n - a.n || (a.envoi < b.envoi ? -1 : 1))[0]; let fiches = neuve?.fiches;   // même ordre sur tous les appareils
     for (const x of lues) if (x !== neuve && !neuve.parents.includes(x.envoi)) fiches = fusionnerFiches(x.fiches, fiches);   // écrite sans avoir vu l'autre : on réunit les deux
@@ -149,33 +149,40 @@ const rang = () => Math.min(appareils.lire().taille || 0, TAILLES.length - 1);
 function reduire() { const t = rang() + 1; if (t >= TAILLES.length) { appareils.ecrire({ ...appareils.lire(), taille: 0 }); throw new Error('Intervals refuse la note commune.'); } appareils.ecrire({ ...appareils.lire(), taille: t }); }
 
 // ---------- Quand ----------
-let rafraichir = () => {}, enCours = null, minuterie = 0, aJour = false, dernier = 0, souci = '', aPartir = true, essaye = 0, geste = 0;   // aPartir : quelque chose a changé ici et n'est pas encore envoyé
+let rafraichir = () => {}, enCours = null, minuterie = 0, aJour = false, dernier = 0, souci = '', aPartir = true, essaye = 0, geste = 0, rates = 0, attendre = 0, cleRatee = '';   // aPartir : quelque chose a changé ici et n'est pas encore envoyé
 export const etatAppareils = () => { const R = appareils.lire(); return { lien: !!(planSuivi.lire()?.cle || R.cle), cle: !!cle.lire(), arret: !!R.arret, vu: R.vu || '', autre: R.autre || null, souci }; };
 // Même marque sur tous les appareils reliés entre eux ; rien si celui-ci ne l'est pas.
 export const groupe = async () => (relies() ? versTexte((await empreinte('groupe ' + (await cleCommune()))).slice(0, 9)) : '');
 export const relies = () => { const e = etatAppareils(); return e.lien && e.cle && !e.arret; };
 export function mettreEnCommun(demande = false) {
-  if (!relies()) return Promise.resolve({ inactif: true }); if (enCours) return enCours; clearTimeout(minuterie); minuterie = 0; aJour = true; aPartir = false; essaye = Date.now();
-  const agir = () => echanger(demande);
-  enCours = (navigator.locks ? navigator.locks.request('coach-sport-appareils', agir) : agir()).then((r) => { if (r.reporte) { aJour = false; planifier(3000); return r; } dernier = Date.now(); souci = ''; appareils.ecrire({ ...appareils.lire(), vu: new Date().toISOString() }); if (r.recu && !demande) message('Mis à jour depuis ton autre appareil.'); return r; }, (e) => { aJour = false; aPartir = true; if (!e.reseau && e.message !== souci && !demande) message(`Appareils pas à jour. ${e.message}`, true); souci = e.message; throw e; }).finally(() => { enCours = null; dispatchEvent(new Event('appareils-a-jour')); });
+  if (!relies()) return Promise.resolve({ inactif: true }); if (enCours) return enCours; clearTimeout(minuterie); minuterie = 0; aJour = true; aPartir = false; essaye = Date.now(); let k = cle.lire();
+  const agir = () => { k = cle.lire(); return echanger(demande, k); };   // la clé peut changer pendant l'attente du verrou
+  enCours = (navigator.locks ? navigator.locks.request('coach-sport-appareils', agir) : agir()).then((r) => { if (r.reporte) { aJour = false; planifier(3000); return r; } dernier = Date.now(); souci = ''; rates = attendre = 0; appareils.ecrire({ ...appareils.lire(), vu: new Date().toISOString() }); if (r.recu && !demande) message('Mis à jour depuis ton autre appareil.'); return r; }, (e) => { aJour = false; aPartir = true; attendre = Date.now() + delaiApresEchec(e, ++rates); cleRatee = k; if (!e.reseau && e.message !== souci && !demande) message(`Appareils pas à jour. ${e.message}`, true); souci = e.message; throw e; }).finally(() => { enCours = null; dispatchEvent(new Event('appareils-a-jour')); });
   return enCours;
 }
-function planifier(delai = 1500) {
-  if (!relies()) return; clearTimeout(minuterie); minuterie = setTimeout(() => { minuterie = 0; if (navigator.onLine === false) return; if (occupe() && !aPartir) return planifier(3000); mettreEnCommun().then((r) => { if (!r.reporte && !aJour) planifier(); }).catch((e) => { console.warn('Appareils non reliés', e.message); planifier(e.reseau ? 15000 : 120000); }); }, delai);
+// Clé refusée : plus d'essai tout seul tant que la clé ne change pas ou que la personne n'agit pas.
+const suspendu = () => attendre === Infinity && cle.lire() === cleRatee;
+function planifier(delai = 1500, seul = false) {
+  if (!relies() || (seul && suspendu())) return; clearTimeout(minuterie); minuterie = setTimeout(() => { minuterie = 0; if (navigator.onLine === false || (seul && suspendu())) return; if (occupe() && !aPartir) return planifier(3000); mettreEnCommun().then((r) => { if (!r.reporte && !aJour) planifier(); }).catch((e) => {
+    console.warn('Appareils non reliés', e.message); const d = cle.lire() === cleRatee ? Math.max(1000, attendre - Date.now()) : 1000;
+    if (d < Infinity && !minuterie && (rates < 8 || (!document.hidden && Date.now() - geste < 3600000))) planifier(d, true);
+  }); }, delai);
 }
+// Réseau coupé : on réessaie de moins en moins souvent. Clé refusée : on attend que la personne agisse.
+export const delaiApresEchec = (e, n) => ([401, 403].includes(e.statut) ? Infinity : e.reseau ? Math.min(15000 * 2 ** (n - 1), 600000) : Math.min(120000 * 2 ** (n - 1), 1800000));
 // Avant d'envoyer vers la montre : on part toujours de la dernière version. Renvoie faux s'il faut attendre. frais : relire maintenant, même si on vient de le faire.
-export async function avantMontre(frais = false) { if (!relies()) return true; if (occupe()) return false; if (frais && enCours) await enCours.catch(() => {}); if (!frais && aJour && !enCours && Date.now() - dernier < 60000) return true; return !(await mettreEnCommun()).reporte; }
+export async function avantMontre(frais = false) { if (!relies()) return true; if (occupe()) return false; if (!frais && !enCours && suspendu()) throw Object.assign(new Error(souci), { statut: 401 }); if (frais && enCours) await enCours.catch(() => {}); if (!frais && aJour && !enCours && Date.now() - dernier < 60000) return true; return !(await mettreEnCommun()).reporte; }
 // Avant de relire le plan suivi, à l'ouverture : l'autre appareil l'a peut-être déjà fait.
-export const avantPlan = () => (relies() && navigator.onLine !== false && !occupe() ? mettreEnCommun().catch(() => {}) : Promise.resolve());
+export const avantPlan = () => (relies() && navigator.onLine !== false && !occupe() && !suspendu() ? mettreEnCommun().catch(() => {}) : Promise.resolve());
 export function arreter(oui) { appareils.ecrire({ ...appareils.lire(), arret: oui }); if (!oui) planifier(50); }
 export function demarrerAppareils(dessiner) {
   const suivre = (f) => { try { f(); } catch (e) { console.warn('Journal des appareils non écrit', e); message('Mémoire du navigateur pleine : fais une sauvegarde puis retire d’anciennes séances.', true); } };
   rafraichir = dessiner; suivre(rattraper);
   addEventListener('appli-enregistree', (e) => { if (e.detail?.commun) return; suivre(() => noter(aNoter.lire() || e.detail || {})); aJour = false; aPartir = true; planifier(); });
-  addEventListener('online', () => planifier(300));
+  addEventListener('online', () => planifier(300, true));
   document.addEventListener('visibilitychange', () => { if (document.hidden ? minuterie && (aPartir || !occupe()) : Date.now() - dernier > 20000) planifier(document.hidden ? 0 : 200); });
   // Appli laissée ouverte et visible : on regarde toutes les 30 secondes si l'autre appareil a noté quelque chose, pendant l'heure qui suit la dernière action.
   const agi = () => { geste = Date.now(); }; agi(); for (const e of ['pointerdown', 'keydown']) addEventListener(e, agi, { passive: true }); addEventListener('focus', () => { agi(); if (Date.now() - dernier > 10000) planifier(200); });
-  setInterval(() => { if (!document.hidden && !enCours && !minuterie && !occupe() && Date.now() - geste < 3600000 && Date.now() - essaye > 25000) planifier(0); }, 30000);
-  planifier(200);
+  setInterval(() => { if (!document.hidden && !enCours && !minuterie && !occupe() && Date.now() - geste < 3600000 && Date.now() - essaye > 25000 && (Date.now() >= attendre || cle.lire() !== cleRatee)) planifier(0); }, 30000);
+  planifier(200, true);
 }

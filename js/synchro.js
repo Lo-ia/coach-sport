@@ -32,12 +32,13 @@ async function envoyerUneAUne(a, l, suivi = () => {}) {
 const refusees = new Set();   // conflit laissé en attente : on ne repose pas la question avant la prochaine ouverture
 const ratees = new Set(), version = (s, allures) => { try { return `${s.id} ${empreinte(s, allures)}`; } catch { return `${s.id} sans allure`; } };   // refusée par Intervals, ou allure manquante : on réessaie quand la séance ou les allures changent
 
-let avant = () => Promise.resolve(true), enCours = false, encore = false, minuterie, derniereErreur = '';
+let avant = () => Promise.resolve(true), enCours = false, encore = false, minuterie, derniereErreur = '', cleRefusee = '';
 const occupe = () => document.querySelector('dialog[open]') || /\/faire\//.test(location.hash);
-export async function synchroniser() {
-  if (enCours) { encore = true; return; } if (!cle.lire() || navigator.onLine === false) return;
+// seul : personne n'a rien fait. Une clé refusée n'est alors pas réessayée.
+export async function synchroniser(seul = false) {
+  const k = cle.lire(); if (seul && k === cleRefusee) return; if (enCours) { encore = true; return; } if (!k || navigator.onLine === false) return;
   const chercher = () => etat.coach.athletes.filter((a) => a.auto && a.intervals).map((a) => [a, aEnvoyer(a).filter((s) => !refusees.has(s.id) && !ratees.has(version(s, a.allures)))]).filter(([, l]) => l.length); if (!chercher().length) return;
-  if (occupe()) return planifier(5000);
+  if (occupe()) return planifier(5000, seul);
   enCours = true; encore = false; let ok = 0, ko = 0, choix = 0, premiere = null;
   const agir = async () => {   // un athlète en erreur ne retient pas les suivants, sauf si Intervals ne répond plus
     if (!(await avant())) { encore = true; return; } const travail = chercher(); let souci = null;   // appareils reliés : on part de la version commune
@@ -45,12 +46,12 @@ export async function synchroniser() {
     souci ||= premiere; if (souci) throw souci;
   };
   const restees = (dedans) => etat.coach.athletes.filter((a) => a.auto && a.intervals).flatMap((a) => aEnvoyer(a).filter((s) => dedans(s, a)).map((s) => nomSeance(s, a.allures)));   // cette fois ou avant : la montre n'est pas à jour tant qu'il en reste
-  try { if (navigator.locks) await navigator.locks.request('coach-sport-montre', { ifAvailable: true }, (v) => v && agir()); else await agir(); derniereErreur = ''; const reste = ok ? restees((s, a) => ratees.has(version(s, a.allures))) : []; choix = ok ? restees((s) => refusees.has(s.id)).length : 0; if (reste.length) message(`${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}, mais ${reste.length} toujours pas sur la montre : ${reste.slice(0, 3).map((x) => `« ${x} »`).join(', ')}${reste.length > 3 ? '…' : ''}. Pour réessayer : agenda, « Envoyer les courses à la montre ».`, true); else if (ok) message(choix ? `${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}, ${choix} encore à choisir.` : `Montre à jour : ${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}.`); } catch (e) { const dit = `${ok ? `${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}, mais la montre n’est pas à jour` : 'Montre pas à jour'}${ko > 1 ? ` (${ko} en échec)` : ''}. ${e.message}`; if (ok || e.message !== derniereErreur) message(dit, true); derniereErreur = e.message; if (e.reseau || e.statut === 429) planifier(120000); }
+  try { if (navigator.locks) await navigator.locks.request('coach-sport-montre', { ifAvailable: true }, (v) => v && agir()); else await agir(); derniereErreur = cleRefusee = ''; const reste = ok ? restees((s, a) => ratees.has(version(s, a.allures))) : []; choix = ok ? restees((s) => refusees.has(s.id)).length : 0; if (reste.length) message(`${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}, mais ${reste.length} toujours pas sur la montre : ${reste.slice(0, 3).map((x) => `« ${x} »`).join(', ')}${reste.length > 3 ? '…' : ''}. Pour réessayer : agenda, « Envoyer les courses à la montre ».`, true); else if (ok) message(choix ? `${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}, ${choix} encore à choisir.` : `Montre à jour : ${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}.`); } catch (e) { const dit = `${ok ? `${ok} course${ok > 1 ? 's' : ''} envoyée${ok > 1 ? 's' : ''}, mais la montre n’est pas à jour` : 'Montre pas à jour'}${ko > 1 ? ` (${ko} en échec)` : ''}. ${e.message}`; if (ok || e.message !== derniereErreur) message(dit, true); derniereErreur = e.message; if (e.statut === 401) cleRefusee = k; if (e.reseau || e.statut === 429) planifier(120000); }
   enCours = false; if (ok) dispatchEvent(new Event('montre-a-jour')); if (encore) planifier();
 }
-export function planifier(delai = 1500) { clearTimeout(minuterie); minuterie = setTimeout(synchroniser, delai); }
+export function planifier(delai = 1500, seul = false) { clearTimeout(minuterie); minuterie = setTimeout(() => synchroniser(seul), delai); }
 export function demarrerSynchro(attendre = avant) {
   avant = attendre;
   addEventListener('appli-enregistree', () => { if (!enCours) { planifier(); } else encore = true; });
-  addEventListener('online', () => planifier()); document.addEventListener('visibilitychange', () => { if (!document.hidden) planifier(); }); planifier(2500);
+  addEventListener('online', () => planifier(1500, true)); document.addEventListener('visibilitychange', () => { if (!document.hidden) planifier(); }); planifier(2500, true);
 }

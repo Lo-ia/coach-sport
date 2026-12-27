@@ -81,6 +81,9 @@ export function derniereFois(seances, s, exo, n, place = '') {
   return null;
 }
 
+// Ce qui a été fait dans une séance, exercice par exercice : Map exercice -> séries notées.
+export function notees(s) { const la = new Map(places(s).map((x) => [x[0], x[1]])), o = new Map(); for (const [k, l] of Object.entries(s.retour?.series || {})) for (const q of l || []) { const e = q?.fait && (q.exo || la.get(k)); if (e) o.set(e, [...(o.get(e) || []), q]); } return o; }
+
 // Durée estimée : 4 s par répétition (ou la durée tenue), plus le repos, plus 6 min d'échauffement (sauf séance de kiné). Un ordre de grandeur, pas une mesure.
 export function dureeMuscu(seance) {
   let s = familleDe(seance) === 'kine' ? 0 : 360;

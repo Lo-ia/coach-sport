@@ -29,7 +29,7 @@ export function tableauAllures(allures) {
 // attendu : { m } ou { s } quand le test est déjà connu (il ne reste qu'une case à remplir).
 export function fenetreVma(a, { attendu = {}, fini } = {}) {
   const distance = h('input', { type: 'text', class: 'gros', value: attendu.m ? longueur(attendu.m) : '', placeholder: '6 km ou 1300 m', 'aria-label': 'Distance', autocomplete: 'off', oninput: () => voir() });
-  const duree = h('input', { type: 'text', class: 'gros', value: attendu.s ? allureTexte(attendu.s) : '', placeholder: '21:24 ou 3:34/km', 'aria-label': 'Temps', autocomplete: 'off', oninput: () => voir() });
+  const duree = h('input', { type: 'text', class: 'gros', value: attendu.s ? temps(attendu.s) : '', placeholder: '21:24 ou 3:34/km', 'aria-label': 'Temps', autocomplete: 'off', oninput: () => voir() });
   const apercu = h('div', { 'aria-live': 'polite' }), lire = () => { const m = lireDistance(distance.value); return [m, lireTemps(duree.value, m)]; };
   const valider = h('button', { class: 'principal geant', onclick: essayer(() => {
     const [m, s] = lire(); if (!m) throw new Error('Distance : écris par exemple 6 km ou 1300 m.'); if (!s) throw new Error('Temps : écris par exemple 21:24, ou 3:34/km.');
@@ -41,7 +41,7 @@ export function fenetreVma(a, { attendu = {}, fini } = {}) {
     const al = alluresDepuis(t.m, t.s); apercu.replaceChildren(h('div', { class: 'vma' }, h('small', {}, 'VMA estimée'), h('b', {}, vmaTexte(al)), h('small', {}, `couru à ${allureTexte((t.s * 1000) / t.m)}/km`)), tableauAllures(al));
   }
   const court = (nom, d, t) => h('button', { onclick: () => { distance.value = d; duree.value = t; voir(); (d ? duree : distance).focus(); } }, nom), passes = [...(a.tests || [])].reverse();
-  const f = fenetre('Calculer la VMA', [h('p', { class: 'infos' }, 'Un test ou une course récente, couru à fond.'), h('div', { class: 'ligne' }, court('4 min', '', '4:00'), court('6 min', '', '6:00'), court('3 km', '3 km', ''), court('5 km', '5 km', '')),
+  const f = fenetre('Calculer la VMA', [h('p', { class: 'infos' }, attendu.lu ? 'Lu sur ta montre : vérifie avant d’enregistrer.' : 'Un test ou une course récente, couru à fond.'), h('div', { class: 'ligne' }, court('4 min', '', '4:00'), court('6 min', '', '6:00'), court('3 km', '3 km', ''), court('5 km', '5 km', '')),
     h('div', { class: 'deuxchamps' }, h('label', { class: 'champ' }, h('span', {}, 'Distance'), distance), h('label', { class: 'champ' }, h('span', {}, 'Temps ou allure'), duree)), apercu, valider,
     passes.length > 0 && h('details', { class: 'consigne' }, h('summary', {}, 'Mes derniers tests'), passes.map((t) => h('p', {}, h('b', {}, vmaTexte(alluresDepuis(t.m, t.s))), ` · ${testTexte(t)}${t.le ? `, ${jourTexte(t.le)}` : ''}`))),
     h('details', { class: 'consigne' }, h('summary', {}, 'D’où vient ce calcul ?'), h('p', {}, 'VMA = la vitesse que tu tiendrais 6 minutes à fond. Un test de 4 minutes est donc corrigé : on le court un peu au-dessus de sa VMA. Toutes les allures viennent des formules de Daniels.'), h('p', {}, 'C’est une estimation. Si une allure te paraît fausse sur plusieurs séances, refais un test.'), SOURCES_VMA.map((x) => h('p', {}, h('a', { href: x.url, target: '_blank', rel: 'noopener' }, x.ref), ` : ${x.appui}.`)))]);

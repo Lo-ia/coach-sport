@@ -26,6 +26,9 @@ export class Intervals {
   }
   athletes() { return this.demander('/athletes'); }
   prevues(athlete, du, au) { return this.demander(`/athlete/${encodeURIComponent(athlete)}/events?oldest=${du}&newest=${au}`); }
+  // Courses faites, en lecture seule. Celles venues de Strava arrivent vides : Strava interdit de les redonner.
+  faites(athlete, du, au) { return this.demander(`/athlete/${encodeURIComponent(athlete)}/activities?oldest=${du}&newest=${au}&fields=id,start_date_local,type,distance,moving_time,elapsed_time,average_heartrate,paired_event_id,source`); }
+  detaillees(athlete, ids) { return this.demander(`/athlete/${encodeURIComponent(athlete)}/activities/${ids.map(encodeURIComponent).join(',')}?intervals=true`); }
   // Séance déjà envoyée : on modifie la même. Si l'appli ne le sait plus (connexion coupée pendant l'envoi, sauvegarde ancienne), on la retrouve par son external_id. Disparue chez Intervals : on la recrée. Rien n'est jamais supprimé.
   // Séance du même jour saisie à la main chez Intervals : on renvoie { conflit } et rien n'est écrit tant que la personne n'a pas choisi (remplacer ou ajouter), sauf si elle est identique.
   async envoyer(athlete, s, allures, { prevues, remplacer, ajouter } = {}) {
