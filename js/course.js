@@ -19,6 +19,8 @@ export function lireChrono(t) { const p = String(t || '').trim().split(':').map(
 const vo2 = (v) => -4.6 + 0.182258 * v + 0.000104 * v * v;
 const part = (t) => 0.8 + 0.1894393 * Math.exp(-0.012778 * t) + 0.2989558 * Math.exp(-0.1932605 * t);
 const vitesse = (o) => (-0.182258 + Math.sqrt(0.182258 ** 2 + 4 * 0.000104 * (o + 4.6))) / (2 * 0.000104);
+// Chrono prévu sur une autre distance, d'après un chrono récent.
+export function chronoPrevu(m, sec, d) { const min = sec / 60, vdot = vo2(m / min) / part(min); let a = d / 600, b = d / 60; for (let i = 0; i < 50; i++) { const x = (a + b) / 2; if (vo2(d / x) / part(x) > vdot) a = x; else b = x; } return a * 60; }
 export function alluresDepuis(m, sec) {
   const min = sec / 60, vdot = vo2(m / min) / part(min), auKm = (o) => 60000 / vitesse(o), arrondi = Math.round;
   const course = (d) => { let a = d / 600, b = d / 60; for (let i = 0; i < 50; i++) { const x = (a + b) / 2; if (vo2(d / x) / part(x) > vdot) a = x; else b = x; } return (a * 60000) / d; };   // allure prévue sur une distance

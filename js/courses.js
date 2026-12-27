@@ -15,18 +15,25 @@ export function lireActivite(x) {
 export const lireTours = (x) => (Array.isArray(x?.icu_intervals) ? x.icu_intervals : []).slice(0, 300).flatMap((t) => { const m = entier(t?.distance, 100000), s = entier(t?.moving_time || t?.elapsed_time, 86400); const e = entier(t?.elapsed_time, 86400); return s ? [[m, s, e && Math.max(s, e)]] : []; });   // une récupération sur place compte zéro mètre : elle est gardée
 
 // ---------- Quelle course pour quelle séance ----------
-// D'abord le lien fait par Intervals ; sinon les courses du même jour, chacune avec la séance prévue la plus proche en distance. Un échauffement enregistré à part compte avec sa séance.
+// D'abord le lien fait par Intervals ; sinon les courses du même jour : chaque séance prévue prend d'abord la plus proche en distance (à égalité, dans l'ordre de la journée), et le reste, un échauffement à part par exemple, rejoint la sortie la plus proche dans la journée.
+export const liee = (c, prevues) => (c.ev && prevues.find((x) => String(x.intervals?.id || '') === c.ev)) || null;
 export function couruePour(s, seances, l, allures) {
   if (s.sport !== 'course') return null;
-  const prevues = seances.filter((x) => x.sport === 'course'), liee = (c) => c.ev && prevues.find((x) => String(x.intervals?.id || '') === c.ev);
-  const sienne = (c) => { const x = liee(c); if (x) return x; const jour = prevues.filter((q) => q.date === c.d); return jour.length < 2 ? jour[0] : jour.reduce((a, b) => (Math.abs(total(b, allures).m - c.m) < Math.abs(total(a, allures).m - c.m) ? b : a)); };
-  const siennes = l.filter((c) => (c.d === s.date || liee(c)) && sienne(c)?.id === s.id).sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h)); if (!siennes.length) return null;
+  const prevues = seances.filter((x) => x.sport === 'course'), jour = prevues.filter((q) => q.date === s.date).sort((a, b) => (a.heure || '').localeCompare(b.heure || ''));
+  const siennes = l.filter((c) => liee(c, prevues)?.id === s.id), libres = l.filter((c) => c.d === s.date && !liee(c, prevues)).sort((a, b) => a.h.localeCompare(b.h));
+  if (jour.length < 2) siennes.push(...libres); else {
+    const minutes = (c) => +c.h.slice(0, 2) * 60 + +c.h.slice(3, 5), placees = l.filter((c) => c.d === s.date && liee(c, prevues)).map((c) => [c, liee(c, prevues).id]), prises = new Set(l.map((c) => liee(c, prevues)?.id).filter(Boolean)), long = new Map(jour.map((q) => [q.id, total(q, allures).m]));
+    const paires = libres.flatMap((c, i) => jour.map((q, k) => ({ c, q, e: Math.abs(long.get(q.id) - c.m), r: Math.abs(i - k) }))).sort((a, b) => a.e - b.e || a.r - b.r), poser = (c, id) => { placees.push([c, id]); prises.add(id); if (id === s.id) siennes.push(c); }, rangee = (c) => placees.some(([x]) => x === c);
+    for (const { c, q, e } of paires) if (!rangee(c) && !prises.has(q.id) && e <= long.get(q.id) / 2) poser(c, q.id);   // moins de la moitié de la distance : ce n'est pas cette séance-là
+    for (const c of libres) if (!rangee(c)) poser(c, placees.length ? placees.reduce((a, b) => (Math.abs(minutes(b[0]) - minutes(c)) < Math.abs(minutes(a[0]) - minutes(c)) ? b : a))[1] : paires.find((p) => p.c === c).q.id);
+  }
+  siennes.sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h)); if (!siennes.length) return null;
   const somme = (k) => siennes.reduce((t, c) => t + c[k], 0), avecFc = siennes.filter((c) => c.fc), sFc = avecFc.reduce((t, c) => t + c.s, 0);
   return { m: somme('m'), s: somme('s'), fc: sFc ? Math.round(avecFc.reduce((t, c) => t + c.fc * c.s, 0) / sFc) : 0, tours: siennes.flatMap((c, i) => [...(i ? [null] : []), ...(c.t || [])]) };   // null : on passe à une autre sortie, rien ne peut l'enjamber
 }
 
 // ---------- Prévu et couru, répétition par répétition ----------
-const vive = (e) => (e.cible?.genre === 'effort' && e.cible.niveau >= 6) || e.cible?.genre === 'allure' || (e.cible?.genre === 'zone' && e.cible.zone !== 'E');
+export const vive = (e) => (e.cible?.genre === 'effort' && e.cible.niveau >= 6) || e.cible?.genre === 'allure' || (e.cible?.genre === 'zone' && e.cible.zone !== 'E');
 const rapide = (e) => vive(e) && e.valeur >= (e.mesure === 'temps' ? 30 : 100);   // les foulées très courtes ne se jugent pas à la montre
 export const aComparer = (s) => s.sport === 'course' && s.blocs.some((b) => b.etapes.some(rapide));
 // Tolérances d'usage : une montre mesure à quelques pour cent près, et un tour s'arrête rarement à la seconde.

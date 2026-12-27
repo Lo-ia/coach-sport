@@ -1,9 +1,10 @@
-// Écran Progrès : kilomètres par semaine, VMA, charges par exercice. Une question par carte ; toucher une barre ou un point en donne la valeur.
+// Écran Progrès : note de la semaine, kilomètres par semaine, VMA, charges par exercice. Une question par carte ; toucher une barre ou un point en donne la valeur.
 import { alluresDepuis, kmh, total, vmaTexte } from './course.js';
 import { essayer, fenetre, message, vignette } from './commun.js';
 import { icone } from './icones.js';
 import { blocsVus, chargeKg, cleExo, exercice, nomExo, notees, tenu } from './muscu.js';
 import { etatLecture, lues, reliee, relireCourues } from './courses.js';
+import { carteSemaine } from './notes.js';
 import { testTexte } from './vma.js';
 import { athlete, monEspace } from './stockage.js';
 import { aujourdhui, h, jourTexte, lireDate, lundiDe, plusJours } from './outils.js';
@@ -71,6 +72,7 @@ export function ecranProgres(rafraichir) {
   const vu = L.vu && new Date(L.vu), quand = vu && `${vu.toDateString() === new Date().toDateString() ? 'aujourd’hui' : vu.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${vu.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
   const source = lu ? h('div', { class: 'source' }, h('small', { class: L.souci ? 'alerte' : '' }, L.souci ? `Courses non relues : ${L.souci}` : quand ? `Lu sur Intervals ${quand}.` : 'Première lecture de tes courses…'), relire) : h('p', { class: 'aide' }, E.direct ? ['Compté d’après tes séances notées. Pour tes vrais kilomètres, ', h('a', { href: '#/coach/reglages' }, 'relie Intervals'), '.'] : 'Compté d’après tes séances notées.');
   return h('div', { class: 'progres' }, h('h1', {}, 'Progrès'),
+    carteSemaine(E, a, (s) => { location.hash = '#/moi/seance/' + s.id; }),
     h('section', { class: 'carte course' }, h('h2', {}, 'Kilomètres par semaine'), semaines.length ? barres(semaines, km, 'km') : h('p', { class: 'vide' }, lu ? (L.vu ? 'Aucune course sur les 12 dernières semaines.' : 'Tes courses s’affichent dès qu’Intervals les a données.') : 'Tes kilomètres s’affichent dès ta première course notée.'), L.strava > 0 && lu && h('p', { class: 'aide' }, 'Certaines courses viennent de Strava, qui interdit de les relire ailleurs : elles manquent ici. Relie ta montre directement à Intervals pour les avoir.'), source),
     h('section', { class: 'carte course' }, h('h2', {}, 'VMA'), tests.length ? courbe(tests.map((t) => ({ ...t, dit: `${testTexte(t.test)}, ${jourTexte(t.d)}` })), (p) => `${kmh(3600 / p.v)} km/h`, 'km/h') : E.allures?.V ? h('div', { class: 'valeur' }, h('b', {}, vmaTexte(E.allures))) : h('p', { class: 'vide' }, 'Elle s’affiche après ton premier test.'), tests.length === 1 && h('p', { class: 'aide' }, 'La courbe apparaît au prochain test.')),
     h('section', { class: 'charges' }, h('h2', {}, 'Charges par exercice'), C.length ? [h('div', { class: 'tour' }, C.slice(0, 6).map(rangee)), C.length > 6 && h('details', { class: 'consigne' }, h('summary', {}, `Les ${C.length - 6} autres`), h('div', { class: 'tour' }, C.slice(6).map(rangee)))] : h('p', { class: 'vide' }, 'Elles s’affichent dès ta première séance de muscu notée.')));

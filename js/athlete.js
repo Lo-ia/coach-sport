@@ -8,6 +8,7 @@ import { bibliothequeCourse, fenetrePlacer, placer } from './biblio-course.js';
 import { bibliothequeKine } from './kine.js';
 import { bandeauBrouillon, choisirCourse, ecranEditeur, editer, fenetreAjout } from './editeur.js';
 import { comparer, comparerFacile, couruePour, lues, resultatLu, resultatTexte } from './courses.js';
+import { carteNote, noteSeance, noteTexte } from './notes.js';
 import { resultatAttendu } from './seances-course.js';
 import { changerAllures, dernierTest, fenetreVma } from './vma.js';
 import { ecranGuide, quitterGuide } from './guide.js';
@@ -78,9 +79,9 @@ async function recevoirProgramme(p, combien, rafraichir, cle) {
 // ---------- Accueil : la semaine en haut, la séance du jour dessous ----------
 const sousTitre = (s, allures) => { if (s.sport === 'course') { const e = essentiel(s, allures), { nom, genre } = nommer(s, allures); return [genre, e.allure || (nom.includes(e.gros) ? '' : e.gros)].filter(Boolean).join(' · '); } const n = s.blocs.reduce((t, b) => t + b.exos.length, 0); return `${n} exercice${n > 1 ? 's' : ''}`; };
 function carte(s, allures, courue) {
-  const faite = s.retour?.fait, visuel = s.sport === 'course' ? graphique(s, allures) : h('div', { class: 'apercu' }, s.blocs.flatMap((b) => b.exos).filter((x) => exercice(x.exo)).slice(0, 4).map((x) => vignette(x.exo)));
+  const faite = s.retour?.fait, n = (faite || courue) && noteSeance(s, allures, courue), visuel = s.sport === 'course' ? graphique(s, allures) : h('div', { class: 'apercu' }, s.blocs.flatMap((b) => b.exos).filter((x) => exercice(x.exo)).slice(0, 4).map((x) => vignette(x.exo)));
   return h('button', { class: `vedette ${s.sport}${faite ? ' faite' : ''}`, onclick: () => aller('/moi/seance/' + s.id) },
-    h('span', { class: 'genre' }, icone(faite ? 'fait' : s.sport), faite ? 'Faite' : courue ? 'Courue · à noter' : s.sport === 'course' ? 'Course' : { salle: 'Salle', kine: 'Kiné' }[familleDe(s)] || 'Calisthénie'),
+    h('span', { class: 'genre' }, icone(faite ? 'fait' : s.sport), faite ? `Faite${n?.note != null ? ` · ${noteTexte(n.note)}/10` : ''}` : courue ? 'Courue · ressenti à noter' : s.sport === 'course' ? 'Course' : { salle: 'Salle', kine: 'Kiné' }[familleDe(s)] || 'Calisthénie'),
     h('b', {}, nomSeance(s, allures)), h('span', { class: 'infos' }, [sousTitre(s, allures), dureeTexte(dureeSeance(s, allures))].filter((x) => x && !nomSeance(s, allures).includes(x)).join(' · ')), visuel);
 }
 const conseil = () => matchMedia('(max-width: 799px)').matches && !matchMedia('(display-mode: standalone)').matches && h('p', { class: 'aide' }, 'Astuce : « Ajouter à l’écran d’accueil » dans le menu du navigateur, puis ouvre l’appli par son icône. Sur iPhone, colle ensuite ton lien dans l’appli.');
@@ -149,13 +150,13 @@ export function ecranSeance(i, rafraichir) {
   if (s.sport === 'course') {
     const a = E.direct && athlete(E.athlete.id), resultat = E.direct && resultatAttendu(s), couru = E.direct && s.date <= aujourdhui() && couruePour(s, E.seances, lues(), E.allures), trouve = resultat && couru && resultatLu(s, E.allures, couru.tours, resultat);
     return h('div', { class: 'lecture' }, entete, bilan, resultat && h('button', { class: 'mavma', onclick: () => fenetreVma(a, { attendu: trouve ? { ...trouve, lu: true } : resultat, fini: rafraichir }) }, h('span', {}, h('b', {}, 'Rentrer mon résultat'), h('small', {}, trouve ? `Lu sur ta montre : ${resultatTexte(trouve)}.` : 'Ta VMA et tes prochaines allures se recalculent.')), icone('chrono')),
-      couru && carteCourue(s, couru, E.allures), cleCourse(s, E.allures, nomSeance(s, E.allures)), consigne, derouleCourse(s, E.allures),
+      carteNote((couru || fait) && noteSeance(s, E.allures, couru)), couru && carteCourue(s, couru, E.allures), cleCourse(s, E.allures, nomSeance(s, E.allures)), consigne, derouleCourse(s, E.allures),
       E.direct && !fait && !couru && h('div', { class: 'deux' }, h('button', { onclick: () => aller('/moi/modifier/' + s.id) }, 'Modifier'), h('button', { onclick: () => choisirCourse(E.allures, (q) => { placer(a, q, s.date, s.heure, s); message(`Remplacée par « ${q.titre} ».`); rafraichir(); }) }, 'Changer de séance')),
       !fait && h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => ressenti(s, rafraichir) }, couru ? 'Noter mon ressenti' : 'J’ai fait cette séance')));
   }
   const famille = familleDe(s), autre = famille === 'salle' ? 'calisthenie' : 'salle', version = s.retour?.version || '', commence = Object.values(s.retour?.series || {}).some((l) => l?.some((q) => q?.fait)), bascule = s.blocs.some((b) => b.exos.some((x) => exercice(x.exo)?.famille === famille && equivalent(x.exo)));
   const choisir = essayer(async (k) => { if (k === version) return; if (commence && !(await confirmer('Changer de version ?', 'Les séries déjà notées de cette séance seront effacées.', 'Changer'))) return; const x = actuelle(s); x.retour ||= nouveauRetour(); x.retour.version = k; x.retour.series = {}; sauver(); rafraichir(); });
-  return h('div', { class: 'lecture' }, entete, bilan, bascule && h('div', { class: 'segments larges' }, [[famille === 'salle' ? '' : autre, 'Salle'], [famille === 'salle' ? autre : '', 'Maison']].map(([k, n]) => h('button', { class: version === k ? 'actif' : '', 'aria-pressed': version === k, onclick: () => choisir(k) }, n))), consigne,
+  return h('div', { class: 'lecture' }, entete, bilan, bascule && h('div', { class: 'segments larges' }, [[famille === 'salle' ? '' : autre, 'Salle'], [famille === 'salle' ? autre : '', 'Maison']].map(([k, n]) => h('button', { class: version === k ? 'actif' : '', 'aria-pressed': version === k, onclick: () => choisir(k) }, n))), carteNote(fait && noteSeance(s, E.allures)), consigne,
     blocsVus(s).map((b, ib) => h('section', { class: 'tour' }, s.blocs.length > 1 && h('h3', {}, b.nom), b.exos.map((x, ie) => { const l = s.retour?.series?.[`${ib}.${ie}`] || [], n = l.filter((q) => q?.fait).length; return h('button', { class: 'mouvement', disabled: !exercice(x.exo), onclick: () => ouvrirExercice(x.exo) }, vignette(x.exo), h('span', {}, h('b', {}, nomExo(x)), h('small', {}, `${x.series} × ${x.reps}`)), n >= x.series ? h('span', { class: 'complet' }, icone('fait')) : n > 0 ? h('small', {}, `${n}/${x.series}`) : icone('droite')); }))),
     E.direct && !fait && !commence && h('button', { class: 'discret large', onclick: () => aller('/moi/modifier/' + s.id) }, 'Modifier la séance'),
     h('div', { class: 'collant' }, h('button', { class: 'principal geant', onclick: () => aller('/moi/faire/' + s.id) }, fait ? 'Revoir la séance' : commence ? 'Reprendre' : 'Commencer')));
