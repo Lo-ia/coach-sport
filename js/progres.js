@@ -2,7 +2,7 @@
 import { alluresDepuis, kmh, total, vmaTexte } from './course.js';
 import { essayer, fenetre, message, vignette } from './commun.js';
 import { icone } from './icones.js';
-import { blocsVus, chargeKg, cleExo, exercice, nomExo, notees, tenu } from './muscu.js';
+import { blocsVus, chargeKg, cleExo, exercice, nomExo, notees, repsVisees, tenu } from './muscu.js';
 import { etatLecture, lues, reliee, relireCourues } from './courses.js';
 import { carteSemaine } from './notes.js';
 import { testTexte } from './vma.js';
@@ -20,10 +20,11 @@ export function kilometres(l, seances, allures, jour = aujourdhui()) {
 }
 export const vmas = (tests) => (tests || []).filter((t) => t.le).map((t) => ({ d: t.le, v: 3600 / alluresDepuis(t.m, t.s).V, test: t })).sort((a, b) => a.d.localeCompare(b.d));
 // Meilleure série de chaque séance, exercice par exercice : la plus lourde, puis le plus de répétitions. Sans charge : le plus de répétitions (ou de secondes). La kiné n'est pas une course au progrès : elle n'y figure pas.
-export function charges(seances) {
+// prevu : pour les récompenses, des répétitions sans charge ne comptent que jusqu'à ce qui était demandé. En faire trop n'est pas un progrès. Exercice présent deux fois dans la séance : la plus haute des deux demandes.
+export function charges(seances, prevu = false) {
   const o = new Map(), num = (t) => { const m = /\d+(?:[.,]\d+)?/.exec(String(t ?? '')); return m ? +m[0].replace(',', '.') : 0; };
   for (const s of seances.filter((x) => x.sport === 'muscu' && x.retour).sort((a, b) => a.date.localeCompare(b.date))) for (const [exo, l] of notees(s)) {
-    if (exercice(exo)?.famille === 'kine') continue; const x = blocsVus(s).flatMap((b) => b.exos).find((y) => cleExo(y) === exo), series = l.map((q) => ({ d: s.date, kg: chargeKg(q.charge) || 0, reps: num(q.reps) })).filter((q) => q.kg || q.reps); if (!series.length) continue;
+    if (exercice(exo)?.famille === 'kine') continue; const memes = blocsVus(s).flatMap((b) => b.exos).filter((y) => cleExo(y) === exo), x = memes[0], haut = !prevu ? Infinity : Math.max(0, ...memes.map((y) => repsVisees(y).max || Infinity)), series = l.map((q) => ({ d: s.date, kg: chargeKg(q.charge) || 0, reps: Math.min(haut, num(q.reps)) })).filter((q) => q.kg || q.reps); if (!series.length) continue;
     const mieux = series.reduce((a, b) => (b.kg - a.kg || b.reps - a.reps) > 0 ? b : a), e = o.get(exo) || { exo, nom: nomExo(exercice(exo) ? { exo } : { nom: exo }), l: [], secondes: false }; if (x) e.secondes = tenu(x);
     const meme = e.l.at(-1); if (meme?.d === s.date) { if ((mieux.kg - meme.kg || mieux.reps - meme.reps) > 0) e.l[e.l.length - 1] = mieux; } else e.l.push(mieux); o.set(exo, e);
   }

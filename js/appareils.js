@@ -6,21 +6,22 @@ import { Intervals } from './intervals.js';
 import { coder, decoder, versTexte } from './partage.js';
 import { recaler, unirRetours } from './muscu.js';
 import { chiffrerTexte, marque, occupe, ouvrirTexte } from './suivi.js';
+import { renommerCarnet, unirCarnets, verifierCarnet } from './carnet.js';
 import { aNoter, appareils, cle, etat, planSuivi, poser, verifierEtat } from './stockage.js';
 
-// ---------- Fiches : a: athlète, v: allures et tests, p: repères du plan, s: séance, r: ce qui a été noté, i: envoi vers la montre, g figures, n prénom ----------
+// ---------- Fiches : a: athlète, v: allures et tests, p: repères du plan, s: séance, r: ce qui a été noté, i: envoi vers la montre, g figures, n prénom, x avatar ----------
 const canon = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));   // même texte quel que soit l'ordre des champs
 const hache = (o) => { const t = canon(o); let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = ((a * 33) ^ c) >>> 0; b = (Math.imul(b, 31) + c) >>> 0; } return a.toString(36) + b.toString(36); };
 export function fiches(e) {
-  const { coach, progres } = verifierEtat(e), l = {};
-  for (const { id, tests, allures, plan, ...a } of coach.athletes) { l['a:' + id] = a; l['v:' + id] = { allures, tests }; if (plan) l['p:' + id] = plan; }
+  const { coach, progres, avatar } = verifierEtat(e), l = {};
+  for (const { id, tests, allures, plan, ...a } of coach.athletes) { l['a:' + id] = a; l['v:' + id] = { allures, tests }; if (plan) l['p:' + id] = plan; if (avatar?.[id]) l['x:' + id] = avatar[id]; }
   for (const { id, retour, intervals, ...s } of coach.seances) { l['s:' + id] = s; if (retour) l['r:' + id] = retour; if (intervals) l['i:' + id] = intervals; }
   if (Object.keys(progres).length) l.g = progres; if (coach.nom) l.n = coach.nom; return l;
 }
 function assembler(tout) {
   const vif = (k) => tout[k]?.v ?? undefined, de = (p) => Object.keys(tout).filter((k) => k.startsWith(p) && tout[k].v !== null).map((k) => k.slice(2));
   const rang = new Map(etat.coach.athletes.map((a, i) => [a.id, i])), place = (i) => rang.get(i) ?? 1e6;
-  return verifierEtat({ ...etat, progres: vif('g') || {}, coach: { nom: vif('n') || '', choisi: etat.coach.choisi,
+  return verifierEtat({ ...etat, progres: vif('g') || {}, avatar: { ...etat.avatar, ...Object.fromEntries(de('x:').map((id) => [id, vif('x:' + id)])) }, coach: { nom: vif('n') || '', choisi: etat.coach.choisi,
     athletes: de('a:').sort((x, y) => place(x) - place(y) || (x < y ? -1 : 1)).map((id) => ({ id, ...vif('a:' + id), ...vif('v:' + id), plan: vif('p:' + id) })),
     seances: de('s:').map((id) => ({ id, ...vif('s:' + id), retour: vif('r:' + id), intervals: vif('i:' + id) })).sort((x, y) => String(x.date).localeCompare(String(y.date)) || (x.id < y.id ? -1 : 1)) } });
 }
@@ -62,24 +63,29 @@ export function fusionnerFiches(ici, la) {
   }
   for (const k of Object.keys(tout)) if (k[0] === 's' && vif(tout[k])) {   // athlète retiré d'un côté, séance faite ou ajoutée de l'autre : il revient
     const id = tout[k].v.athlete, a = 'a:' + id; if (vif(tout[a])) continue; const retour = tout['r:' + k.slice(2)];
-    for (const c of ['a:', 'v:', 'p:']) { const x = ici[c + id], y = la[c + id], z = vif(x) ? x : vif(y) ? y : null; if (z) tout[c + id] = { ...z, d: x && y ? plus(x.d, y.d) + '+' : z.d }; }
+    for (const c of ['a:', 'v:', 'p:', 'x:']) { const x = ici[c + id], y = la[c + id], z = vif(x) ? x : vif(y) ? y : null; if (z) tout[c + id] = { ...z, d: x && y ? plus(x.d, y.d) + '+' : z.d }; }
     if (!vif(tout[a])) { tout[k] = { d: tout[k].d + '+', v: null }; if (retour) tout['r:' + k.slice(2)] = { d: retour.d + '+', v: null }; }
   }
-  for (const k of Object.keys(tout)) { const m = { r: 's:', i: 's:', v: 'a:', p: 'a:' }[k[0]]; if (m && vif(tout[k]) && !vif(tout[m + k.slice(2)])) tout[k] = { d: tout[k].d + '+', v: null }; }
+  for (const k of Object.keys(tout)) { const m = { r: 's:', i: 's:', v: 'a:', p: 'a:', x: 'a:' }[k[0]]; if (m && vif(tout[k]) && !vif(tout[m + k.slice(2)])) tout[k] = { d: tout[k].d + '+', v: null }; }
   // Séries notées des deux côtés : chaque retour est d'abord rangé sur la séance retenue, puis on garde toutes les séries faites. Refaire la même mise en commun ne change plus rien.
   for (const k of Object.keys(tout)) if (k[0] === 'r' && vif(tout[k])) {
     const s = 's:' + k.slice(2), fin = tout[s].v, a = ici[k], b = la[k], ranger = (x, cote) => (vif(x) ? recaler(x.v, cote[s]?.v || fin, fin) : null), x = ranger(a, origine), y = ranger(b, la), [garde, autre] = tout[k] === a ? [x, y] : [y, x], v = autre ? unirRetours(garde, autre) : garde;
     if (canon(v) !== canon(tout[k].v)) tout[k] = { ...tout[k], d: plus(a?.d, b?.d) + '+', v };
   }
+  // Avatar : le plus récent donne les valeurs, et rien de ce que l'autre avait gagné ou ouvert ne se perd.
+  for (const k of Object.keys(tout)) if (k.startsWith('x:') && vif(tout[k]) && vif(ici[k]) && vif(la[k])) { const [vieux, neuf] = ici[k].d > la[k].d ? [la[k], ici[k]] : [ici[k], la[k]], v = verifierCarnet(unirCarnets(verifierCarnet(vieux.v), verifierCarnet(neuf.v))); tout[k] = canon(v) === canon(neuf.v) ? neuf : { d: neuf.d + '+', v }; }
   return tout;
 }
 // Même plan suivi, mais athlète créé séparément sur chaque appareil : on garde un seul identifiant.
 function memeMoi(id) {
   const lu = planSuivi.lire(); if (!id || !lu || lu.athlete === id || etat.coach.athletes.some((a) => a.id === id)) return; const vieux = lu.athlete, R = appareils.lire();
   if (!etat.coach.athletes.some((a) => a.id === vieux)) return;
-  etat.coach.athletes.forEach((a) => { if (a.id === vieux) a.id = id; }); etat.coach.seances.forEach((s) => { if (s.athlete === vieux) s.athlete = id; }); if (etat.coach.choisi === vieux) etat.coach.choisi = id;
-  for (const c of ['a:', 'v:', 'p:']) if (R.j[c + vieux]) { R.j[c + id] = R.j[c + vieux]; delete R.j[c + vieux]; }
-  const l = fiches(etat); for (const [k, v] of Object.entries(l)) if (R.j[k]) R.j[k][0] = hache(v); poser(etat.coach, etat.progres); appareils.ecrire(R); planSuivi.ecrire({ ...lu, athlete: id });
+  const C = structuredClone(etat.coach); C.athletes.forEach((a) => { if (a.id === vieux) a.id = id; }); C.seances.forEach((s) => { if (s.athlete === vieux) s.athlete = id; }); if (C.choisi === vieux) C.choisi = id; const E = etat, J = appareils.lire();
+  try {
+    poser(C, etat.progres, renommerCarnet(etat.avatar, vieux, id));
+    for (const c of ['a:', 'v:', 'p:', 'x:']) if (R.j[c + vieux]) { R.j[c + id] = R.j[c + vieux]; delete R.j[c + vieux]; }
+    const l = fiches(etat); for (const [k, v] of Object.entries(l)) if (R.j[k]) R.j[k][0] = hache(v); appareils.ecrire(R); planSuivi.ecrire({ ...lu, athlete: id });
+  } catch (e) { appareils.ecrire(J); planSuivi.ecrire(lu); poser(E.coach, E.progres, E.avatar); throw e; }   // mémoire pleine : tout le changement, ou rien
 }
 // Tout se fait d'un trait, sans attente : rien ne peut changer entre la lecture et l'écriture. la : contenu des notes, ou null. ecrit : ce que contient la note la plus récente, si « la » vient de deux notes réunies.
 // seul : une séance ou une saisie est ouverte. Ce qui a été noté ici part quand même, mais rien ne change sur cet appareil : ce qui vient des autres sera pris après.
@@ -88,9 +94,9 @@ export function integrer(la, ecrit = la?.fiches, seul = false) {
   const R = appareils.lire(), avant = fiches(etat), ici = {}; for (const [k, [, d, f]] of Object.entries(R.j || {})) ici[k] = { d, v: avant[k] ?? null, ...(f ? { f } : {}) };
   const loin = la?.fiches || {}, tout = fusionnerFiches(ici, loin), paquet = { v: 1, type: 'appareils', moi: planSuivi.lire()?.athlete || la?.moi || '', fiches: tout }, aEcrire = !la || canon(tout) !== canon(ecrit); if (seul) return { recu: false, change: false, aEcrire, paquet };
   const neuf = assembler(tout), mis = fiches(neuf), differe = [...new Set([...Object.keys(avant), ...Object.keys(mis)])].filter((k) => canon(avant[k]) !== canon(mis[k]));
-  if (differe.length) poser(neuf.coach, neuf.progres);
+  if (differe.length) poser(neuf.coach, neuf.progres, neuf.avatar);
   appareils.ecrire({ ...appareils.lire(), j: Object.fromEntries(Object.entries(tout).filter(([k, x]) => x.v === null || mis[k]).map(([k, x]) => [k, [x.v === null ? 0 : hache(mis[k]), x.d, ...(x.f ? [x.f] : [])]])) });
-  return { recu: differe.some((k) => !/^[ip]:/.test(k)), change: differe.length > 0, aEcrire, paquet };
+  return { recu: differe.some((k) => !/^[ipx]:/.test(k)), change: differe.length > 0, aEcrire, paquet };
 }
 
 // ---------- Notes dans Intervals ----------
@@ -101,7 +107,7 @@ async function cleCommune() { const p = planSuivi.lire()?.cle, R = appareils.lir
 export async function ouvrirNotes(texte, k) {
   let p; try { p = await decoder(await ouvrirTexte(texte, k, ETIQUETTE)); } catch { throw Object.assign(new Error('La note commune est abîmée. Supprime les notes « Coach sport » du 1er janvier 2026 sur Intervals, puis réessaie.'), { abimee: true }); }
   if (p?.v !== 1 || p.type !== 'appareils' || !p.fiches) throw new Error('Tes appareils n’ont pas la même version de l’appli : ferme-la et rouvre-la partout.');
-  return { n: Number.isSafeInteger(p.n) ? p.n : 0, parents: Array.isArray(p.parents) ? p.parents.slice(0, 60).map(String) : [], moi: String(p.moi || '').slice(0, 40), fiches: Object.fromEntries(Object.entries(p.fiches).filter(([k, x]) => /^([avpsri]:.{1,40}|g|n)$/.test(k) && typeof x?.d === 'string' && x.v !== undefined).map(([c, x]) => [c, { d: x.d.slice(0, 80), v: x.v, ...(['fait', 'defait'].includes(x.f) ? { f: x.f } : {}) }])) };
+  return { n: Number.isSafeInteger(p.n) ? p.n : 0, parents: Array.isArray(p.parents) ? p.parents.slice(0, 60).map(String) : [], moi: String(p.moi || '').slice(0, 40), fiches: Object.fromEntries(Object.entries(p.fiches).filter(([k, x]) => /^([avpsrix]:.{1,40}|g|n)$/.test(k) && typeof x?.d === 'string' && x.v !== undefined).map(([c, x]) => [c, { d: x.d.slice(0, 80), v: x.v, ...(['fait', 'defait'].includes(x.f) ? { f: x.f } : {}) }])) };
 }
 // « » et « b » : rangements des versions d'avant, encore lus.
 function miens() { const R = appareils.lire(); if (!/^[a-z]{6}$/.test(R.ici || '')) { R.ici = [...crypto.getRandomValues(new Uint8Array(6))].map((x) => String.fromCharCode(97 + (x % 26))).join(''); appareils.ecrire(R); } return [R.ici + 'a-', R.ici + 'b-']; }

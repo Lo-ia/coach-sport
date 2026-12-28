@@ -12,6 +12,7 @@ import { carteNote, noteSeance, noteTexte } from './notes.js';
 import { resultatAttendu } from './seances-course.js';
 import { changerAllures, dernierTest, fenetreVma } from './vma.js';
 import { ecranGuide, quitterGuide } from './guide.js';
+import { gainTexte, releve } from './ecran-avatar.js';
 import { icone } from './icones.js';
 import { fusionner, lien, lireLien, paquetRetour } from './partage.js';
 import { appliquerProgramme, chercherProgramme, lireCleAthlete, relire } from './relais.js';
@@ -173,5 +174,5 @@ function ressenti(s, rafraichir) {
   const mot = h('p', { class: 'mot' }, effort ? EFFORTS[effort] : 'Touche un chiffre'), chiffres = Array.from({ length: 10 }, (_, k) => h('button', { class: effort === k + 1 ? 'actif' : '', 'aria-label': `Effort ${k + 1} sur 10, ${EFFORTS[k + 1]}`, onclick: (e) => { effort = k + 1; chiffres.forEach((c) => c.classList.toggle('actif', c === e.currentTarget)); mot.textContent = EFFORTS[effort]; } }, k + 1));
   const mal = h('output', {}, r.douleur ? `${r.douleur}/10` : 'aucune'), douleur = h('input', { type: 'range', min: 0, max: 10, value: r.douleur || 0, 'aria-label': 'Douleur', oninput: (e) => { mal.textContent = +e.target.value ? `${e.target.value}/10` : 'aucune'; } }), commentaire = h('textarea', { rows: 2, maxlength: 1000, value: r.commentaire || '', placeholder: 'Sensations, sommeil, météo…', 'aria-label': 'Commentaire' });
   const f = fenetre('C’était comment ?', [h('div', { class: 'chiffres' }, chiffres), mot, h('details', { class: 'consigne', open: !!(r.douleur || r.commentaire) }, h('summary', {}, 'Une douleur, une remarque ?'), h('label', { class: 'champ' }, h('span', {}, 'Douleur : ', mal), douleur), commentaire),
-    h('button', { class: 'principal geant', onclick: essayer(() => { if (!effort) throw new Error('Choisis un chiffre de 1 à 10.'); const x = actuelle(s); x.retour = { ...bilanNote(r, x.retour || nouveauRetour(), { effort, douleur: +douleur.value, commentaire: commentaire.value.trim() }), fait: true, le: new Date().toISOString() }; sauver(); f.fermer(); message('Bravo, séance notée !'); jourVu = s.date; if (location.hash === '#/moi/jour' || (monEspace().direct && resultatAttendu(s))) rafraichir(); else aller('/moi/jour'); }) }, 'Enregistrer')]);
+    h('button', { class: 'principal geant', onclick: essayer(() => { if (!effort) throw new Error('Choisis un chiffre de 1 à 10.'); const x = actuelle(s), avant = releve(); x.retour = { ...bilanNote(r, x.retour || nouveauRetour(), { effort, douleur: +douleur.value, commentaire: commentaire.value.trim() }), fait: true, le: new Date().toISOString() }; sauver(); f.fermer(); const gain = gainTexte(s.id, avant); message(gain ? `Bravo ! ${gain[0].toUpperCase()}${gain.slice(1)}.` : 'Bravo, séance notée !'); jourVu = s.date; if (location.hash === '#/moi/jour' || (monEspace().direct && resultatAttendu(s))) rafraichir(); else aller('/moi/jour'); }) }, 'Enregistrer')]);
 }

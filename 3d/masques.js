@@ -29,7 +29,7 @@ const lire = (T, az, el) => {
 const point = (az, el, r) => new THREE.Vector3(Math.sin(az * R2) * Math.cos(el * R2), Math.sin(el * R2), Math.cos(az * R2) * Math.cos(el * R2)).multiplyScalar(r).add(C);
 
 // Surface arrondie : (u, v) dans un carré aux coins ronds -> direction ; rayon(az, el, bord) en mètres.
-function coque(contour, rayon, nu = 96, nr = 40) {
+export function coque(contour, rayon, nu = 96, nr = 40) {
   const p = [], uv = [], id = [];
   for (let i = 0; i <= nr; i++) for (let j = 0; j <= nu; j++) {
     const r = i / nr, a = (j / nu) * 2 * Math.PI, x = Math.cos(a), y = Math.sin(a), [az, el] = contour(r * x, r * y, r);
@@ -45,10 +45,10 @@ function coque(contour, rayon, nu = 96, nr = 40) {
 const carre = (x, y, n) => { const r = Math.hypot(x, y); if (r < 1e-9) return [0, 0]; const c = x / r, s = y / r, k = r / (Math.abs(c) ** n + Math.abs(s) ** n) ** (1 / n); return [c * k, s * k]; };
 const mat = (o) => new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.7, ...o });
 const maille = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = true; o.frustumCulled = false; return o; };
-function toile(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { c, g: c.getContext('2d'), t }; }
+export function toile(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { c, g: c.getContext('2d'), t }; }
 
 // Yeux lumineux : deux paupières courbes par oeil, dessinées d'après le regard du moment (regards.js) ; ils clignent quand ils sont ouverts.
-function yeux(ecran, couleur, taille, ecart, haut) {
+export function yeux(ecran, couleur, taille, ecart, haut) {
   const { c, g, t } = ecran, sourire = { h: 0.26, w: 0.74, arc: 0.42 }; let avant = '';
   return (effort, temps, r) => {
     if (!r) return;
@@ -79,21 +79,21 @@ function ligne({ c, g, t }, couleur) {
 }
 
 const FABRIQUES = {
-  visiere(T) {
+  visiere(T, couleur = '#39e6ff') {
     const g = new THREE.Group();
     // Casque lisse, puis visière noire brillante avec les yeux.
     const casque = coque((x, y) => { const r = Math.hypot(x, y), a = Math.atan2(x, y); return [a / R2, 90 - r * (90 + 40 + 9 * Math.cos(a))]; }, (az, el, r) => lire(T.couvre, az, el) + 0.006 - 0.006 * r ** 14, 128, 64);
     g.add(maille(casque, mat({ color: 0xa9a7a3, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.12 })));
     const vis = (dA, dE, d) => coque((x, y) => { const [a, b] = carre(x, y, 4); return [a * (72 + dA), -4 + b * (25 + dE) - 5 * (1 - a * a) * (b < 0 ? -b : 0)]; }, (az, el, r) => lire(T.couvre, az, el) + d - 0.004 * r ** 10);
     g.add(maille(vis(3, 3, 0.0085), mat({ color: 0xd9a441, metalness: 1, roughness: 0.25 })));
-    const e = toile(1024, 512), peindre = yeux(e, '#39e6ff', 118, 185, 215);
+    const e = toile(1024, 512), peindre = yeux(e, couleur, 118, 185, 215);
     g.add(maille(vis(0, 0, 0.011), mat({ color: 0x05070a, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, emissive: 0xffffff, emissiveMap: e.t, emissiveIntensity: 1.4 })));
     return { g, maj: peindre };
   },
-  bandeau(T) {
+  bandeau(T, couleur = '#ff8a2b') {
     const g = new THREE.Group();
     const b = (h, d, a0) => coque((x, y) => { const [a, c] = carre(x, y, 6); return [a * a0, 3 + c * h * (1 - 0.25 * a * a)]; }, (az, el, r) => lire(T.fin, az, el) * 0.4 + lire(T.lisse, az, el) * 0.6 + d - 0.004 * r ** 12);
-    const e = toile(1024, 256), peindre = ligne(e, '#ff8a2b');
+    const e = toile(1024, 256), peindre = ligne(e, couleur);
     g.add(maille(b(11.5, 0.010, 100), mat({ color: 0x07090c, roughness: 0.07, clearcoat: 1, emissive: 0xffffff, emissiveMap: e.t, emissiveIntensity: 1.4 })));
     g.add(maille(b(13, 0.008, 102), mat({ color: 0xff7a1a, roughness: 0.35, metalness: 0.3 })));
     return { g, maj: peindre };
@@ -141,4 +141,6 @@ const FABRIQUES = {
 };
 // Visage officiel : le casque. Les autres restent visibles avec ?visage=bandeau, renard, kintsugi ou aucun.
 export const VISAGE = 'visiere';
-export const fabriquerMasque = (nom, pos) => (FABRIQUES[nom] ? FABRIQUES[nom](mesurer(pos)) : null);
+// Rend la mémoire graphique d'un groupe dont rien n'est partagé.
+export const vider = (g) => g.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); } });
+export const CENTRE = C, fabriquerMasque = (nom, pos, couleur) => (FABRIQUES[nom] ? FABRIQUES[nom](mesurer(pos), couleur) : null);

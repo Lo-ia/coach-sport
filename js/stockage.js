@@ -1,4 +1,5 @@
 // Données gardées dans le navigateur de l'appareil. La clé Intervals et celle du plan suivi sont rangées à part : jamais dans une sauvegarde.
+import { unirTous, verifierCarnets } from './carnet.js';
 import { completer } from './course.js';
 import { recaler, remettre } from './muscu.js';
 import { MAX_SEANCES, verifierAllures, verifierRetour, verifierSeance, verifierTests } from './seances.js';
@@ -6,7 +7,7 @@ import { id } from './outils.js';
 import { verifierProgres } from './parcours.js';
 
 const CLE = 'appli-sport-v1', CLE_INTERVALS = 'appli-sport-intervals', CLE_PLAN = 'appli-sport-plan', CLE_APPAREILS = 'appli-sport-appareils', CLE_ENVOI = 'appli-sport-envoi', CLE_RECU = 'appli-sport-recu', CLE_A_NOTER = 'appli-sport-a-noter', ABIME = `${CLE}-abime`;
-const vide = () => ({ v: 1, espace: '', coach: { nom: '', athletes: [], seances: [], choisi: '' }, moi: { athlete: null, coach: '', allures: {}, seances: [] }, progres: {} });
+const vide = () => ({ v: 1, espace: '', coach: { nom: '', athletes: [], seances: [], choisi: '' }, moi: { athlete: null, coach: '', allures: {}, seances: [] }, progres: {}, avatar: null });
 const t = (x, n) => String(x ?? '').slice(0, n);
 
 export function verifierEtat(o) {
@@ -16,7 +17,7 @@ export function verifierEtat(o) {
   const athletes = liste(o.coach.athletes).map((a) => [a, verifierTests(a.tests, a.chrono5)]).map(([a, tests]) => ({ id: t(a.id, 40) || id(), nom: t(a.nom, 60) || 'Sans nom', notes: t(a.notes, 2000), objectif: t(a.objectif, 300), moi: !!a.moi, tests, allures: completer(verifierAllures(a.allures), tests.at(-1)), auto: !!a.auto, ...(/^[\w-]{43}$/.test(a.lien) ? { lien: a.lien } : {}), ...(a.plan?.maj && a.plan.base ? { plan: { maj: t(a.plan.maj, 30), allures: t(a.plan.allures, 20), objectif: t(a.plan.objectif, 20), base: Object.fromEntries(Object.entries(a.plan.base).slice(0, MAX_SEANCES).map(([k, v]) => [t(k, 40), t(v, 20)])) } } : {}), intervals: /^i?\d+$/.test(a.intervals) ? String(a.intervals) : '' }));
   const seances = garder(o.coach.seances, (s) => { const q = { ...avecRetour(s), athlete: t(s.athlete, 40) }; if (s.intervals?.id) q.intervals = { id: s.intervals.id, athlete: t(s.intervals.athlete, 20), empreinte: t(s.intervals.empreinte, 20), le: t(s.intervals.le, 30) }; return q; });
   const m = o.moi, moi = { athlete: m.athlete?.id ? { id: t(m.athlete.id, 40), prenom: t(m.athlete.prenom, 60) } : null, coach: t(m.coach, 60), allures: completer(verifierAllures(m.allures)), seances: garder(m.seances === undefined ? [] : m.seances, avecRetour) }; if (o.progres !== undefined && (!o.progres || typeof o.progres !== 'object' || Array.isArray(o.progres))) ecartees++;
-  verifierEtat.ecartees = ecartees; return { v: 1, espace: ['coach', 'athlete'].includes(o.espace) ? o.espace : '', coach: { nom: t(o.coach.nom, 60), athletes, seances: seances.filter((s) => athletes.some((a) => a.id === s.athlete)), choisi: t(o.coach.choisi, 40) }, moi, progres: verifierProgres(o.progres) };
+  verifierEtat.ecartees = ecartees; return { v: 1, espace: ['coach', 'athlete'].includes(o.espace) ? o.espace : '', coach: { nom: t(o.coach.nom, 60), athletes, seances: seances.filter((s) => athletes.some((a) => a.id === s.athlete)), choisi: t(o.coach.choisi, 40) }, moi, progres: verifierProgres(o.progres), avatar: verifierCarnets(Object.fromEntries(Object.entries(o.avatar && typeof o.avatar === 'object' ? o.avatar : {}).filter(([k]) => k === moi.athlete?.id || athletes.some((a) => a.id === k)))) };   // le carnet d'un athlète retiré part avec lui
 }
 
 export let etat = vide();
@@ -36,7 +37,7 @@ export function charger() {
 let demande = false;
 // Plusieurs changements en attente du journal : aucune précaution de l'un n'est oubliée à cause du suivant.
 // Une fiche retrouvée puis modifiée avant d'être notée est un vrai changement : elle n'est plus considérée comme ancienne.
-function morceau(e, k) { const i = k.slice(2), s = e.coach.seances.find((x) => x.id === i); return JSON.stringify({ g: e.progres, n: e.coach.nom, r: s?.retour, i: s?.intervals, s: s && { ...s, retour: 0, intervals: 0 } }[k[0]] ?? e.coach.athletes.find((x) => x.id === i) ?? null); }
+function morceau(e, k) { const i = k.slice(2), s = e.coach.seances.find((x) => x.id === i); return JSON.stringify({ g: e.progres, x: e.avatar?.[i], n: e.coach.nom, r: s?.retour, i: s?.intervals, s: s && { ...s, retour: 0, intervals: 0 } }[k[0]] ?? e.coach.athletes.find((x) => x.id === i) ?? null); }
 function intactes(l) { if (!l?.length) return []; try { const avant = verifierEtat(JSON.parse(localStorage.getItem(CLE))), ici = verifierEtat(etat); return l.filter((k) => morceau(avant, k) === morceau(ici, k)); } catch { return []; } }
 function cumuler(a, b) { const retrouves = [...new Set([...intactes(a?.retrouves), ...(b?.retrouves || [])])]; return { ...(a ? {} : b), ...(a?.sansAbsences || b?.sansAbsences || manque ? { sansAbsences: true } : {}), ...(retrouves.length ? { retrouves } : {}) }; }
 // info : ce qui explique le changement (plan suivi, sauvegarde restaurée, autre appareil), pour appareils.js
@@ -59,14 +60,14 @@ export function remplacer(o) {
 }
 // Sauvegarde utilisée pour retrouver ce qui manque : rien de ce qui est ici ne change. « retrouves » : ces fiches sont anciennes, une version plus récente sur un autre appareil garde la main.
 export function ajouterManquants(o) {
-  const v = verifierEtat(o), vieux = structuredClone(etat), C = etat.coach, m = etat.moi, b = { athletes: 0, seances: 0, notes: 0 }, retrouves = ['g', 'n'];
+  const v = verifierEtat(o), vieux = structuredClone(etat), C = etat.coach, m = etat.moi, b = { athletes: 0, seances: 0, notes: 0 }, retrouves = ['g', 'n', ...Object.keys(v.avatar || {}).map((i) => 'x:' + i)];
   const mettre = (ici, l) => { const vus = new Map(ici.map((s) => [s.id, s])); for (const s of l) { const x = vus.get(s.id); if (!x) { ici.push(s); b.seances++; retrouves.push('s:' + s.id, 'r:' + s.id, 'i:' + s.id); } else if (s.retour && !x.retour) { x.retour = recaler(s.retour, s, x); b.notes++; retrouves.push('r:' + s.id); } } };
   for (const a of v.coach.athletes) if (!athlete(a.id)) { C.athletes.push({ ...a, moi: a.moi && !C.athletes.some((x) => x.moi) }); b.athletes++; retrouves.push('a:' + a.id, 'v:' + a.id, 'p:' + a.id); }
-  mettre(C.seances, v.coach.seances); C.nom ||= v.coach.nom; etat.progres = { ...v.progres, ...etat.progres };
+  mettre(C.seances, v.coach.seances); C.nom ||= v.coach.nom; etat.progres = { ...v.progres, ...etat.progres }; etat.avatar = unirTous(v.avatar, etat.avatar);
   if (v.moi.athlete && !m.athlete) Object.assign(m, { athlete: v.moi.athlete, coach: v.moi.coach, allures: v.moi.allures }); if (v.moi.athlete?.id === m.athlete?.id) mettre(m.seances, v.moi.seances);
   try { sauver({ sansAbsences: true, retrouves }); } catch (e) { etat = vieux; throw e; } return b;
 }
-export const poser = (coach, progres) => { etat = { ...etat, coach, progres }; sauver({ commun: true }); };   // reçu d'un autre appareil
+export const poser = (coach, progres, avatar = etat.avatar) => { const vieux = etat; etat = { ...etat, coach, progres, avatar }; try { sauver({ commun: true }); } catch (e) { etat = vieux; throw e; } };   // reçu d'un autre appareil
 export const surChangement = (f) => addEventListener('storage', (e) => { if (e.key === CLE) { charger(); f(); } });   // autre onglet ouvert
 
 export const cle = { lire: () => localStorage.getItem(CLE_INTERVALS) || '', ecrire: (k) => k ? localStorage.setItem(CLE_INTERVALS, k) : localStorage.removeItem(CLE_INTERVALS) };

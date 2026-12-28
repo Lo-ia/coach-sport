@@ -1,0 +1,30 @@
+// Place de chaque objet sur le corps au repos (mètres). p : centre ; t : taille en largeur, hauteur, profondeur (modèle ramené à un cube de 1, mesures avant rotation) ; r : rotation ; dir : où pointe le bas du modèle (le long d'un membre) ; haut, large : regard sur la visière (degrés) ; crete : casque qui a déjà ses pointes ; vitre : visière ouverte, verre noir posé à cette profondeur sous les bords ; lueur : force des couleurs vives ; lave : force des fissures ardentes ; teinte : sous 1, plus sombre ; dore : part minimale d'or sur les zones sombres de la version dorée ; feux : flammes de réacteur [x, y, z depuis le centre, rayon, longueur].
+const BRAS = { p: [0.453, 1.185, 0.112], dir: [0.117, -0.118, 0.152] };
+const EPAULE = { p: [0.232, 1.452, 0.022], dir: [0.52, -0.85, 0] };
+export const POSES_OBJETS = {
+  'casque-braise': { p: [0, 1.718, 0.054], t: [0.285, 0.34, 0.315], haut: 6, large: 50, crete: true, lave: 1.5 },
+  'torse-foudre': { p: [0, 1.29, 0.02], t: [0.47, 0.56, 0.40], lueur: 1.1, dore: 0.6 },
+  'dos-foudre': { p: [0, 1.36, -0.17], t: [1.05, 0.68, 0.10] },
+  'pieds-foulee': { p: [0.206, 0.084, 0.082], t: [0.325, 0.185, 0.128], r: [0, -Math.PI / 2, 0], lueur: 0.5, teinte: 0.55 },
+  'casque-foulee': { p: [0, 1.703, 0.060], t: [0.265, 0.315, 0.302], haut: 6, large: 50, lueur: 0.5, teinte: 0.55 },
+  'torse-foulee': { p: [0, 1.29, 0.02], t: [0.47, 0.56, 0.40], lueur: 1.5, teinte: 0.55 },
+  'casque-carbone': { p: [0, 1.703, 0.060], t: [0.265, 0.315, 0.302], haut: 6, large: 50, dore: 0.6 },
+  'torse-braise': { p: [0, 1.29, 0.02], t: [0.47, 0.56, 0.42], lave: 1.5 },
+  'pieds-braise': { p: [0.206, 0.092, 0.082], t: [0.325, 0.20, 0.135], r: [0, -Math.PI / 2, 0], lave: 1.2 },
+  'casque-glacier': { p: [0, 1.708, 0.054], t: [0.275, 0.335, 0.315], haut: 6, large: 50 },
+  'bras-glacier': { ...BRAS, t: [0.130, 0.185, 0.125] },
+  'dos-fusees': { p: [0, 1.29, -0.175], t: [0.30, 0.155, 0.42], r: [Math.PI / 2, 0, 0], feux: [[-0.082, -0.19, 0, 0.055, 0.34], [0.082, -0.19, 0, 0.055, 0.34]] },
+  'casque-foudre': { p: [0, 1.703, 0.060], t: [0.275, 0.315, 0.302], haut: 6, large: 50 },
+  'bras-foudre': { ...BRAS, t: [0.125, 0.185, 0.125] },
+  'pieds-foudre': { p: [0.206, 0.094, 0.082], t: [0.325, 0.205, 0.138], r: [0, -Math.PI / 2, 0], dore: 1 },
+  'casque-nova': { p: [0, 1.750, 0.058], t: [0.330, 0.405, 0.310], haut: 5, large: 50, crete: true, lueur: 0.25 },
+  'torse-nova': { p: [0, 1.29, 0.008], t: [0.48, 0.56, 0.46], lueur: 0.3, teinte: 0.6 },
+  'pieds-nova': { p: [0.206, 0.094, 0.082], t: [0.325, 0.205, 0.138], r: [0, -Math.PI / 2, 0], lueur: 0.2, teinte: 0.6 },
+  'couronne': { p: [0, 1.717, 0.056], t: [0.285, 0.345, 0.325], haut: 6, large: 50, crete: true },
+  'dos-nova': { p: [0, 1.42, -0.21], t: [1.10, 1.10, 0.23], lueur: 0.3, teinte: 0.7 },
+  'epaules-foulee': { ...EPAULE, t: [0.215, 0.165, 0.215], lueur: 1.2, teinte: 0.55 },
+  'epaules-braise': { ...EPAULE, t: [0.215, 0.165, 0.215], lave: 1.5 },
+  'epaules-foudre': { ...EPAULE, t: [0.215, 0.185, 0.215] },
+  'epaules-nova': { ...EPAULE, t: [0.215, 0.165, 0.215], lueur: 0.3, teinte: 0.6 },
+  'bras-foulee': { ...BRAS, t: [0.122, 0.185, 0.122], lueur: 0.5, teinte: 0.55 },
+};

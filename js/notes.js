@@ -3,7 +3,7 @@
 // ce qui compte dans une semaine de coureur : Casado et coll., 2021, et Doherty et coll., 2020 (résumés PubMed lus le 27/12/2026). Les parts elles-mêmes (70/30, 4-2-2-2) sont des choix d'usage.
 import { allureTexte, chronoPrevu, distanceTexte, nomSeance, total } from './course.js';
 import { aComparer, comparer, comparerFacile, couruePour, liee, lues, reliee } from './courses.js';
-import { blocsVus, familleDe } from './muscu.js';
+import { blocsVus, familleDe, parCote, repsVisees, tenu } from './muscu.js';
 import { icone } from './icones.js';
 import { resultatAttendu } from './seances-course.js';
 import { testTexte } from './vma.js';
@@ -19,14 +19,15 @@ const horsAllure = (allure, [vite, lent]) => (allure < vite ? vite / allure - 1 
 const juste = (allure, vise) => { const e = horsAllure(allure, [Math.floor(vise[0]), Math.ceil(vise[1])]); return e <= 0 ? 1 : e <= MARGE ? PRES : LOIN; };
 const pct = (r) => `${Math.round(r * 100)} %`;
 
+const TROP_REPS = 1.5;   // répétitions : au-delà d'une fois et demie le prévu, l'excès coûte, série par série (usage). Une position tenue trop longtemps baisse la note, sans coûter d'énergie.
 // { note sur 10 ou null, valeur de 0 à 1 (null : faite, mais on ne peut pas juger comment), part et volume réalisés, points: [[nom, valeur, détail]], raison, douleur }. null : rien à noter.
 export function noteSeance(s, allures, couru) {
   const r = s.retour; if (r?.douleur >= DOULEUR) return { note: null, valeur: null, douleur: true, points: [], raison: 'Douleur notée : pas de note. Lever le pied est la bonne décision.' };
   if (s.sport === 'muscu') {
-    if (!r?.fait) return null; let prevues = 0, faites = 0, points = 0;
-    blocsVus(s).forEach((b, ib) => b.exos.forEach((x, ie) => { const l = r.series?.[`${ib}.${ie}`] || [], bas = +(/\d+/.exec(x.reps || '')?.[0] || 0); for (let k = 0; k < x.series; k++) { prevues++; if (!l[k]?.fait) continue; faites++; const n = /\d+/.exec(String(l[k].reps ?? '')); points += n && +n[0] < bas ? PRES : 1; } }));
+    if (!r?.fait) return null; let prevues = 0, faites = 0, points = 0, trop = 0, tenues = 0, juste = 0, valeur = 0;
+    blocsVus(s).forEach((b, ib) => b.exos.forEach((x, ie) => { const l = r.series?.[`${ib}.${ie}`] || [], { bas, max } = repsVisees(x); for (let k = 0; k < x.series; k++) { prevues++; if (!l[k]?.fait) continue; faites++; const n = /\d+/.exec(String(l[k].reps ?? '')); const p = n && +n[0] < bas ? PRES : 1, brut = n && max ? +n[0] / max : 1, r = brut > TROP_REPS && parCote(x) ? brut / 2 : brut, frein = r > TROP_REPS ? Math.max(PRES / 2, TROP_REPS / r) : 1; points += p; juste += frein; valeur += p * frein; if (tenu(x)) tenues += Math.max(0, r - TROP_REPS); else trop += Math.max(0, r - TROP_REPS); } }));
     if (!faites) return { note: null, valeur: null, points: [], raison: 'Coche tes séries pendant la séance pour avoir une note.' };
-    const v = points / prevues; return { note: arrondi(v), valeur: v, points: [['Séries', faites / prevues, `${faites} sur ${prevues}`], ...(points < faites ? [['Contenu des séries', points / faites, 'parfois sous le prévu']] : [])], raison: '' };
+    const v = valeur / prevues; return { note: arrondi(v), valeur: v, exces: trop ? TROP_REPS + trop / faites : 1, incomplete: faites < prevues, points: [['Séries', faites / prevues, `${faites} sur ${prevues}`], ...(points < faites ? [['Contenu des séries', points / faites, 'parfois sous le prévu']] : []), ...(trop || tenues ? [[trop ? 'Répétitions' : 'Durée tenue', juste / faites, 'bien au-dessus du prévu']] : [])], raison: '' };
   }
   if (!couru?.m) return r?.fait ? { note: null, valeur: null, part: 1, points: [], raison: '' } : null;
   const prevu = total(s, allures), auTemps = s.blocs.every((b) => b.etapes.every((e) => e.mesure === 'temps')), part = auTemps ? couru.s / prevu.s : couru.m / prevu.m, V = volume(part, 1);
@@ -49,25 +50,25 @@ export function lireObjectif(texte) {
 // Chrono prévu aujourd'hui sur la distance visée, d'après le dernier test. ecart en secondes : positif, il en manque.
 export function formeActuelle(objectif, tests) { const o = lireObjectif(objectif), t = tests?.at(-1); if (!o || !t) return null; const s = Math.round(chronoPrevu(t.m, t.s, o.m)); return { ...o, prevu: s, ecart: s - o.s, test: t }; }
 
-// La semaine : ce que le plan demande pour l'objectif, et ce qui est fait. Une séance d'aujourd'hui pas encore faite n'est pas comptée. courses : null si Intervals n'est pas relié.
-export function noteSemaine(seances, allures, courses, lundi, jour = aujourdhui()) {
+// La semaine : ce que le plan demande pour l'objectif, et ce qui est fait. Une séance d'aujourd'hui pas encore faite n'est pas comptée. courses : null si Intervals n'est pas relié. memoire : pour l'avatar, les courses telles que son carnet les a retenues.
+export function noteSemaine(seances, allures, courses, lundi, jour = aujourdhui(), memoire = null) {
   const dim = plusJours(lundi, 6), l = seances.filter((s) => s.date >= lundi && s.date <= dim).sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure)); if (!l.length) return null;
-  const vues = l.map((s) => { const couru = courses && s.date <= jour ? couruePour(s, seances, courses, allures) : null, n = noteSeance(s, allures, couru), faite = !!(couru || s.retour?.fait); return { s, couru, n, faite, due: faite || s.date < jour }; }), dues = vues.filter((x) => x.due);
+  const vues = l.map((s) => { const couru = s.date > jour ? null : memoire ? memoire.couru(s) : courses ? couruePour(s, seances, courses, allures) : null, n = memoire && couru && !(s.retour?.douleur >= DOULEUR) ? memoire.n(s) : noteSeance(s, allures, couru), faite = !!(couru || s.retour?.fait); return { s, couru, n, faite, due: faite || s.date < jour }; }), dues = vues.filter((x) => x.due);
   // Une longue avec un vrai bloc rapide compte des deux côtés. Des foulées de quelques secondes ne font pas une séance rapide. La kiné ne se note pas.
   const est = { muscu: (s) => s.sport === 'muscu' && familleDe(s) !== 'kine', rapides: (s) => s.sport === 'course' && !!(resultatAttendu(s) || aComparer(s)), longue: (s) => s.sport === 'course' && /^(sortie )?longue\b/i.test(s.titre) };
-  const lignes = [], ajouter = (k, nom) => { const tout = vues.filter((x) => est[k](x.s)), d = tout.filter((x) => x.due && !x.n?.douleur), valeur = (x) => (k === 'longue' ? x.n?.volume : x.n?.valeur) ?? null, manque = d.some((x) => !x.faite), l = d.filter((x) => manque || valeur(x) !== null); if (tout.length) lignes.push({ k, nom, v: l.length ? moyenne(l.map((x) => (x.faite ? valeur(x) ?? 1 : 0))) : null, dit: `${tout.filter((x) => x.faite).length} sur ${tout.length}${k === 'muscu' && d.some((x) => x.faite && (x.n?.valeur ?? 1) < 0.8) ? ', séries manquantes' : ''}${d.length && !l.length ? ', sans détail' : ''}` }); };
+  const lignes = [], ajouter = (k, nom) => { const tout = vues.filter((x) => est[k](x.s)), d = tout.filter((x) => x.due && !x.n?.douleur), valeur = (x) => (k === 'longue' ? x.n?.volume : x.n?.valeur) ?? null, manque = d.some((x) => !x.faite), l = d.filter((x) => manque || valeur(x) !== null); if (tout.length) lignes.push({ k, nom, v: l.length ? moyenne(l.map((x) => (x.faite ? valeur(x) ?? 1 : 0))) : null, dit: `${tout.filter((x) => x.faite).length} sur ${tout.length}${k !== 'muscu' ? '' : d.some((x) => x.faite && x.n?.incomplete && x.n.valeur < 0.8) ? ', séries manquantes' : d.some((x) => x.faite && x.n?.exces > 1) ? ', trop de répétitions' : ''}${d.length && !l.length ? ', sans détail' : ''}` }); };
   ajouter('rapides', 'Séances rapides'); ajouter('longue', 'Sortie longue');
   const debut = seances.map((s) => s.date).sort()[0];   // les courses d'avant le début du plan ne passent pas pour du trop
   // Chaque course compte dans la semaine de sa séance ; une sortie en plus, à sa date. Une séance sans montre compte pour ce qui était prévu, une séance avec douleur ne compte pas. Au temps, c'est la part de la durée qui compte.
   const runs = vues.filter((x) => x.s.sport === 'course').map((x) => ({ ...x, m: total(x.s, allures).m })), prevues = seances.filter((s) => s.sport === 'course'), somme = (q, f) => q.reduce((t, x) => t + f(x), 0), jugees0 = runs.filter((x) => x.due && !x.n?.douleur);
-  const enPlus = (courses || []).filter((c) => c.d >= lundi && c.d <= dim && c.d >= debut && !liee(c, prevues) && !prevues.some((s) => s.date === c.d));
+  const enPlus = memoire ? memoire.enPlus(lundi).map((m) => ({ m })) : (courses || []).filter((c) => c.d >= lundi && c.d <= dim && c.d >= debut && !liee(c, prevues) && !prevues.some((s) => s.date === c.d)), vraimentEnPlus = [...enPlus];
   for (const x of runs) if (x.faite && !x.couru) { const i = enPlus.findIndex((c) => Math.abs(c.m / x.m - 1) <= 0.2); if (i >= 0) enPlus.splice(i, 1); }   // notée à la main, et une sortie de même longueur un autre jour : c'est la même
   const plus = somme(enPlus, (c) => c.m), prevus = somme(runs, (x) => x.m), dus = somme(jugees0, (x) => x.m), aLaMain = (q) => somme(q, (x) => (x.faite && !x.couru ? x.m : 0));
   const comptes = plus + aLaMain(jugees0) + somme(jugees0, (x) => (x.couru ? x.m * x.n.part : 0)), faits = plus + aLaMain(runs) + somme(runs, (x) => x.couru?.m || 0);
-  if (prevus) lignes.push({ k: 'km', nom: 'Kilomètres', v: dus ? volume(comptes, dus) : null, trop: comptes > dus, dit: `${distanceTexte(faits).replace(' km', '')} sur ${distanceTexte(prevus)}` });
+  if (prevus) lignes.push({ k: 'km', nom: 'Kilomètres', v: dus ? volume(comptes, dus) : null, trop: comptes > dus, ratio: dus ? comptes / dus : 0, dit: `${distanceTexte(faits).replace(' km', '')} sur ${distanceTexte(prevus)}` });
   ajouter('muscu', 'Muscu');
   const jugees = lignes.filter((x) => x.v !== null), poids = jugees.reduce((t, x) => t + PARTS[x.k], 0), finie = jour > dim || vues.every((x) => x.faite);
-  return { note: poids ? arrondi(jugees.reduce((t, x) => t + x.v * PARTS[x.k], 0) / poids) : null, lignes, vues, finie, reste: vues.filter((x) => !x.due), faible: jugees.filter((x) => x.v < 0.8).sort((a, b) => (1 - b.v) * PARTS[b.k] - (1 - a.v) * PARTS[a.k])[0] || null };
+  return { note: poids ? arrondi(jugees.reduce((t, x) => t + x.v * PARTS[x.k], 0) / poids) : null, lignes, vues, finie, enPlus: vraimentEnPlus, reste: vues.filter((x) => !x.due), faible: jugees.filter((x) => x.v < 0.8).sort((a, b) => (1 - b.v) * PARTS[b.k] - (1 - a.v) * PARTS[a.k])[0] || null };
 }
 
 // ---------- Affichage ----------

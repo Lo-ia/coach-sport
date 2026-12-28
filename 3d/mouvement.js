@@ -34,7 +34,7 @@ function ik(S, T, a, b, pole) {
 
 // ---------- Repères du corps au repos ----------
 const REP = {};
-for (const [c, { s, x }] of Object.entries(COTE)) {
+function reperer() { for (const [c, { s, x }] of Object.entries(COTE)) {
   const u0 = ecart('upperarm_' + x, 'lowerarm_' + x), w0 = ecart('lowerarm_' + x, 'hand_' + x);
   const f0 = ecart('hand_' + x, 'middle_01_' + x).normalize();
   const k0 = ecart('index_01_' + x, 'pinky_01_' + x); k0.addScaledVector(f0, -k0.dot(f0)).normalize();
@@ -44,7 +44,10 @@ for (const [c, { s, x }] of Object.entries(COTE)) {
     s, x, u0, w0, lu: u0.length(), lw: w0.length(), h0: u0.clone().cross(w0).normalize(), f0, k0, n0,
     pli0: f0.clone().cross(n0).normalize(), t0, m0, lt: t0.length(), lm: m0.length(), hj: v3(0, 0, 1).cross(t0.clone().add(m0).normalize()).normalize(),
   };
-}
+} }
+reperer();
+// Change de squelette au repos (corps de femme), ou revient à celui de l'homme.
+export function squelette(os) { for (const [k, v] of Object.entries(R0)) v.set(...(os?.[k] || repos[k])); reperer(); }
 
 // Mains : flexion cumulée des trois phalanges (degrés) par doigt, et directions du pouce dans le repère (doigts, vers l'auriculaire, paume).
 const MAINS = {

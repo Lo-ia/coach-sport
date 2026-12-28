@@ -1,14 +1,16 @@
 // Mode hors connexion : l'appli entière (3D comprise) est gardée sur l'appareil. VERSION est recalculée par « node outils/qualite/version_appli.js --ecrire ».
-const VERSION = '30f64ff88f88';
+const VERSION = '0613b222d01c';
 // FICHIERS : sans eux l'appli ne marche pas. LOURDS : images et tout ce qui ne sert qu'à la 3D, gardés à part pour qu'un seul raté n'empêche pas le reste.
 const FICHIERS = [
   './index.html', './style.css', './manifest.webmanifest',
-  './js/agenda.js', './js/appareils.js', './js/appli.js', './js/athlete.js', './js/biblio-course.js', './js/coach.js', './js/commun.js', './js/course.js', './js/courses.js', './js/editeur.js', './js/guide.js', './js/icones.js', './js/ia.js', './js/intervals.js', './js/kine.js', './js/muscu.js', './js/notes.js', './js/outils.js', './js/parcours.js', './js/partage.js', './js/progres.js', './js/relais.js', './js/seances-course.js', './js/seances.js', './js/stockage.js', './js/suivi.js', './js/synchro.js', './js/vma.js',
+  './js/agenda.js', './js/appareils.js', './js/appli.js', './js/athlete.js', './js/avatar.js', './js/biblio-course.js', './js/carnet.js', './js/coach.js', './js/collection.js', './js/commun.js', './js/course.js', './js/courses.js', './js/ecran-avatar.js', './js/editeur.js', './js/guide.js', './js/icones.js', './js/ia.js', './js/intervals.js', './js/kine.js', './js/muscu.js', './js/notes.js', './js/outils.js', './js/parcours.js', './js/partage.js', './js/progres.js', './js/relais.js', './js/seances-course.js', './js/seances.js', './js/stockage.js', './js/suivi.js', './js/synchro.js', './js/vma.js',
   './3d/exercices.js', './3d/exercices_base.js', './3d/exercices_suite.js', './3d/figures.js', './3d/sources.js', './3d/kine.js',
 ];
-const LOURDS = ['./js/vue3d.js', './3d/mouvement.js', './3d/regards.js', './3d/materiel.js', './3d/humain.js', './3d/masques.js', './vignettes.webp', './icones/casque-192.png', './icones/casque-512.png', './3d/corps_repos.json', './3d/corps_muscles.json', './3d/corps_muscles.bin', './3d/corps.glb'];
+const LOURDS = ['./js/vue3d.js', './3d/mouvement.js', './3d/regards.js', './3d/materiel.js', './3d/humain.js', './3d/masques.js', './3d/avatar3d.js', './3d/objets.js', './vignettes.webp', './avatar.webp', './icones/casque-192.png', './icones/casque-512.png', './3d/corps_repos.json', './3d/corps_muscles.json', './3d/corps_muscles.bin', './3d/corps.glb', './3d/corps_femme.json', './3d/corps_femme.bin'];
 const TROIS = 'https://unpkg.com/three@0.160.0/', MODULES = ['build/three.module.js', 'examples/jsm/controls/OrbitControls.js', 'examples/jsm/environments/RoomEnvironment.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/utils/BufferGeometryUtils.js'].map((f) => TROIS + f);
-const CACHE = 'coach-sport-' + VERSION;
+// Objets de l'avatar : chacun n'est gardé qu'une fois porté, dans une réserve à part que les mises à jour de l'appli ne vident pas. OBJETS donne la version de chacun, écrite par le même outil que VERSION.
+const OBJETS = {"bras-foudre.glb":"831f01f2","bras-foulee.glb":"b1618705","bras-glacier.glb":"a112f9e9","casque-braise.glb":"55396cab","casque-carbone.glb":"709b8146","casque-foudre.glb":"73e0425f","casque-foulee.glb":"37e9857b","casque-glacier.glb":"094b3b2c","casque-nova.glb":"54e152f4","couronne.glb":"6e79f1b5","dos-foudre.glb":"189b7e94","dos-fusees.glb":"df99a262","dos-nova.glb":"1e6504ca","epaules-braise.glb":"d073464e","epaules-foudre.glb":"60a4ffd4","epaules-foulee.glb":"e52d4391","epaules-nova.glb":"1f228c95","pieds-braise.glb":"ebc1443b","pieds-foudre.glb":"ec19da4c","pieds-foulee.glb":"20e9cab4","pieds-nova.glb":"718ca380","torse-braise.glb":"a5791945","torse-foudre.glb":"9725af70","torse-foulee.glb":"54a59290","torse-nova.glb":"4e050d06"};
+const CACHE = 'coach-sport-' + VERSION, CACHE_OBJETS = 'coach-sport-objets';
 
 const neuf = (f) => new Request(f, { cache: 'reload' });
 const EN_TOUT = FICHIERS.length + LOURDS.length + MODULES.length;
@@ -18,13 +20,19 @@ async function remplir() {
   await c.addAll(manque(FICHIERS).map(neuf));
   await Promise.all(manque([...LOURDS, ...MODULES]).map((f) => c.add(f.startsWith('.') ? neuf(f) : f).catch(() => {})));
 }
-async function ranger() { if ((await (await caches.open(CACHE)).keys()).length >= EN_TOUT) await Promise.all((await caches.keys()).filter((k) => k.startsWith('coach-sport-') && k !== CACHE).map((k) => caches.delete(k))); }
+async function ranger() { if ((await (await caches.open(CACHE)).keys()).length >= EN_TOUT) await Promise.all((await caches.keys()).filter((k) => k.startsWith('coach-sport-') && k !== CACHE && k !== CACHE_OBJETS).map((k) => caches.delete(k))); }
+async function porter(r) {
+  const c = await caches.open(CACHE_OBJETS), chemin = r.url.split('?')[0], ici = `${chemin}?v=${OBJETS[chemin.split('/').pop()] || VERSION}`, la = await c.match(ici); if (la) return la;
+  const vieux = (await c.keys()).filter((k) => k.url.split('?')[0] === chemin);
+  try { const n = await fetch(ici); if (n.ok) await c.put(ici, n.clone()).then(() => Promise.all(vieux.map((k) => c.delete(k)))).catch(() => {}); return n; } catch (x) { if (vieux[0]) return c.match(vieux[0]); throw x; }
+}
 self.addEventListener('install', (e) => e.waitUntil(remplir().then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(ranger().then(() => self.clients.claim())));
 // Fichiers de l'appli : ceux gardés sur l'appareil. Tout le reste, dont Intervals, passe directement par internet et n'est jamais gardé.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return; const u = new URL(e.request.url);
   if (u.origin !== location.origin && !u.href.startsWith(TROIS)) return;
+  if (u.origin === location.origin && u.pathname.includes('/3d/objets/')) return e.respondWith(porter(e.request));
   // Une autre appli à la même adresse peut vider cette réserve : on la refait à l'ouverture suivante avec internet.
   if (e.request.mode === 'navigate') e.waitUntil(caches.open(CACHE).then((c) => c.keys()).then((l) => (l.length < EN_TOUT ? remplir().then(ranger) : null)).catch(() => {}));
   e.respondWith(caches.open(CACHE).then(async (c) => (await c.match(e.request.mode === 'navigate' ? './index.html' : e.request, { ignoreSearch: true })) || fetch(e.request).catch(async (x) => { const vieux = await caches.match(e.request, { ignoreSearch: true }); if (vieux) return vieux; throw x; })));

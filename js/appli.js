@@ -5,6 +5,7 @@ import { confirmer, essayer, fenetre, message, telecharger } from './commun.js';
 import { icone } from './icones.js';
 import { avantMontre, avantPlan, demarrerAppareils } from './appareils.js';
 import { demarrerCourues } from './courses.js';
+import { ecranAvatar, nouveauteAvatar, quitterAvatar } from './ecran-avatar.js';
 import { ecranProgres } from './progres.js';
 import { demarrerRelais } from './relais.js';
 import { demarrerSynchro } from './synchro.js';
@@ -12,10 +13,10 @@ import { demarrerSuivi } from './suivi.js';
 import { alerte, bloque, charger, debloquer, donneesAbimees, etat, sauver, surChangement } from './stockage.js';
 import { aujourdhui, h } from './outils.js';
 
-const MENUS = { coach: [['agenda', 'Agenda'], ['athletes', 'Athlètes'], ['exercices', 'Exercices'], ['reglages', 'Réglages']], moi: [['jour', 'Séances'], ['agenda', 'Agenda'], ['progres', 'Progrès'], ['exercices', 'Exercices']] };
+const MENUS = { coach: [['agenda', 'Agenda'], ['athletes', 'Athlètes'], ['exercices', 'Exercices'], ['reglages', 'Réglages']], moi: [['jour', 'Séances'], ['agenda', 'Agenda'], ['avatar', 'Avatar'], ['progres', 'Progrès'], ['exercices', 'Exercices']] };
 const ECRANS = {
   coach: { agenda: () => coach.ecranAgenda(afficher), athletes: coach.ecranAthletes, athlete: (i) => coach.ecranAthlete(i, afficher), exercices: () => coach.ecranBibliotheque(afficher), reglages: () => coach.ecranReglages(afficher), seance: (i) => coach.ecranSeance(i, afficher) },
-  moi: { jour: () => moi.ecranJour(afficher), agenda: () => moi.ecranAgenda(afficher), progres: () => ecranProgres(afficher), exercices: moi.ecranExercices, seance: (i) => moi.ecranSeance(i, afficher), faire: (i) => moi.ecranFaire(i, afficher), modifier: moi.ecranModifier },
+  moi: { jour: () => moi.ecranJour(afficher), agenda: () => moi.ecranAgenda(afficher), avatar: ecranAvatar, progres: () => ecranProgres(afficher), exercices: moi.ecranExercices, seance: (i) => moi.ecranSeance(i, afficher), faire: (i) => moi.ecranFaire(i, afficher), modifier: moi.ecranModifier },
 };
 const racine = document.getElementById('appli');
 const choisirEspace = essayer((e) => { etat.espace = e; sauver(); location.hash = e === 'coach' ? '/coach/agenda' : '/moi/jour'; });
@@ -31,11 +32,11 @@ function afficher() {
   if (espace === 'recevoir') { const code = location.hash; history.replaceState(null, '', '#/' + (etat.espace === 'coach' ? 'coach/agenda' : 'moi/jour')); afficher(); essayer(() => moi.recevoir(code, afficher))(); return; }
   if (!MENUS[espace]) { if (etat.espace) location.replace('#/' + (etat.espace === 'coach' ? 'coach/agenda' : 'moi/jour')); else racine.replaceChildren(bienvenue()); return; }
   const ecran = Object.hasOwn(ECRANS[espace], nomEcran || '') ? nomEcran : MENUS[espace][0][0], actif = { seance: espace === 'coach' ? 'agenda' : 'jour', athlete: 'athletes', faire: 'jour', modifier: 'jour' }[ecran] || ecran, cle = `${espace}/${ecran}/${i || ''}`, defile = cle === dernier ? scrollY : 0;
-  if (cle !== dernier) { moi.quitterEcran(); document.querySelectorAll('dialog[open]').forEach((d) => d.close()); } dernier = cle;
+  if (cle !== dernier || ecran === 'avatar') quitterAvatar(); if (cle !== dernier) { moi.quitterEcran(); document.querySelectorAll('dialog[open]').forEach((d) => d.close()); } dernier = cle;
   let contenu; try { contenu = ECRANS[espace][ecran](i); } catch (e) { console.error(e); contenu = h('p', { class: 'vide' }, `Cet écran n’a pas pu s’afficher : ${e.message}`); }
   const plein = ecran === 'faire', change = cle !== affiche, page = plein ? [h('main', { class: 'plein' }, contenu)] : [
     h('header', {}, h('b', { class: 'marqueappli' }, 'Coach sport'), h('button', { class: 'rond', 'aria-label': 'Menu', onclick: () => ouvrirMenu(espace) }, icone('menu'))),
-    h('nav', { 'aria-label': 'Menu' }, MENUS[espace].map(([k, n]) => h('a', { href: `#/${espace}/${k}`, class: k === actif ? 'actif' : '', 'aria-current': k === actif ? 'page' : null }, icone(k), h('span', {}, n)))), h('main', { class: change ? 'entre' : '' }, contenu)];
+    h('nav', { 'aria-label': 'Menu' }, MENUS[espace].map(([k, n]) => h('a', { href: `#/${espace}/${k}`, class: (k === actif ? 'actif' : '') + (k === 'avatar' && nouveauteAvatar() ? ' neuf' : ''), 'aria-current': k === actif ? 'page' : null }, icone(k), h('span', {}, n)))), h('main', { class: change ? 'entre' : '' }, contenu)];
   affiche = cle; racine.replaceChildren(...page);
   scrollTo(0, defile);
 }

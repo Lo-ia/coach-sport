@@ -1,5 +1,5 @@
 // Courses réellement courues, lues chez Intervals (lecture seule : rien n'y est jamais écrit d'ici) et comparées à ce qui était prévu.
-// Gardées à part, sur cet appareil seulement : elles ne vont ni dans une sauvegarde ni dans la mise en commun, chaque appareil les relit chez Intervals.
+// Gardées à part, sur cet appareil seulement : elles ne vont ni dans une sauvegarde ni dans la mise en commun, chaque appareil les relit chez Intervals (le carnet de l'avatar n'en retient que le numéro, la part du prévu et la longueur des sorties en plus).
 import { allureTexte, deplier, fourchette, total } from './course.js';
 import { Intervals } from './intervals.js';
 import { athlete, cle, courues as rangement, monEspace } from './stockage.js';
@@ -29,7 +29,7 @@ export function couruePour(s, seances, l, allures) {
   }
   siennes.sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h)); if (!siennes.length) return null;
   const somme = (k) => siennes.reduce((t, c) => t + c[k], 0), avecFc = siennes.filter((c) => c.fc), sFc = avecFc.reduce((t, c) => t + c.s, 0);
-  return { m: somme('m'), s: somme('s'), fc: sFc ? Math.round(avecFc.reduce((t, c) => t + c.fc * c.s, 0) / sFc) : 0, tours: siennes.flatMap((c, i) => [...(i ? [null] : []), ...(c.t || [])]) };   // null : on passe à une autre sortie, rien ne peut l'enjamber
+  return { ids: siennes.map((c) => c.id), m: somme('m'), s: somme('s'), fc: sFc ? Math.round(avecFc.reduce((t, c) => t + c.fc * c.s, 0) / sFc) : 0, tours: siennes.flatMap((c, i) => [...(i ? [null] : []), ...(c.t || [])]) };   // null : on passe à une autre sortie, rien ne peut l'enjamber
 }
 
 // ---------- Prévu et couru, répétition par répétition ----------
@@ -117,6 +117,6 @@ export async function relireCourues(demande = false) {
   try { return !!(await lireMaintenant()).change; } catch (e) { console.warn('Courses non lues', e.message); return true; }
 }
 export function demarrerCourues(afficher) {
-  dessiner = afficher; const lire = () => relireCourues().then((change) => { if (change && /^#\/moi\/(jour|seance|progres)/.test(location.hash) && !document.querySelector('dialog[open]')) dessiner(); });
+  dessiner = afficher; const lire = () => relireCourues().then((change) => { if (change && /^#\/moi\/(jour|seance|progres|avatar)/.test(location.hash) && !document.querySelector('dialog[open]')) dessiner(); });
   setTimeout(lire, 2000); addEventListener('online', lire); document.addEventListener('visibilitychange', () => { if (!document.hidden) lire(); });
 }

@@ -6,6 +6,7 @@ import { calculerPose, poseAuTemps } from '../3d/mouvement.js';
 import { Materiel } from '../3d/materiel.js';
 import { Humain, chargerCorps } from '../3d/humain.js';
 import { VISAGE } from '../3d/masques.js';
+import { Avatar } from '../3d/avatar3d.js';
 import { exercice } from './muscu.js';
 
 export const VUES = { trois_quarts: ['3/4', [0.8, 0.25, 0.75]], profil: ['Profil', [1, 0, 0]], face: ['Face', [0, 0.05, 1]], dessus: ['Dessus', [0.35, 1, 0.5]] };
@@ -25,7 +26,7 @@ async function preparer() {
   const grille = new THREE.GridHelper(8, 16, 0x3a475a, 0x313c4c); grille.position.y = 0.001; scene.add(grille);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 50), controles = new OrbitControls(camera, renderer.domElement); controles.enableDamping = true; controles.enablePan = false; controles.minDistance = 1.2; controles.maxDistance = 7;
   const humain = new Humain(scene); humain.masquer(VISAGE);
-  return { renderer, scene, camera, controles, humain, materiel: null };
+  return { renderer, scene, camera, controles, humain, sol, grille, materiel: null };
 }
 
 // Affiche l'exercice dans la zone. Rend { vue, vitesse, pause, points, temps, fermer }. Les numéros sont cachés au départ : points([0, 2]) montre le 1 et le 3.
@@ -44,7 +45,7 @@ export async function montrer(zone, idExo) {
   const boite = new THREE.Box3(), centre = new THREE.Vector3(), fin = ex.cles[ex.cles.length - 1].t;
   for (let i = 0; i <= 12; i++) { const { J } = calculerPose(poseAuTemps(ex, (i / 12) * fin).pose, ex.materiel, ex.ancres); for (const k in J) boite.expandByPoint(J[k]); }
   boite.getCenter(centre); const grandeur = boite.getSize(new THREE.Vector3()).length();
-  let t = 0, vitesse = 1, pause = false, redessiner = true, points = new Set(), vivant = true, avant = performance.now(), vueActuelle = 'trois_quarts'; controles.addEventListener('change', () => { redessiner = true; });
+  let t = 0, vitesse = 1, pause = false, redessiner = true, points = new Set(), vivant = true, avant = performance.now(), vueActuelle = 'trois_quarts'; const bouge = () => { redessiner = true; }; controles.addEventListener('change', bouge);
   const cadrer = () => { camera.position.copy(centre).addScaledVector(new THREE.Vector3(...(vueActuelle === 'trois_quarts' && ex.angle || VUES[vueActuelle][1])).normalize(), Math.max(2.9, grandeur * 1.9) * Math.max(1, 0.95 / camera.aspect)); controles.target.copy(centre); controles.update(); };
   const taille = () => { const l = zone.clientWidth, h = zone.clientHeight; if (!l || !h) return; renderer.setSize(l, h); camera.aspect = l / h; camera.updateProjectionMatrix(); redessiner = true; };
   taille(); cadrer(); const suivi = new ResizeObserver(taille); suivi.observe(zone);
@@ -61,6 +62,34 @@ export async function montrer(zone, idExo) {
   requestAnimationFrame(boucle);
   return enCours = {
     vue(k) { vueActuelle = k; cadrer(); redessiner = true; }, tourner() { const l = Object.keys(VUES); vueActuelle = l[(l.indexOf(vueActuelle) + 1) % l.length]; cadrer(); redessiner = true; return VUES[vueActuelle][0]; }, vitesse(x) { vitesse = x; }, pause(x) { pause = x; redessiner = true; }, points(l) { points = new Set(l); redessiner = true; }, temps(x) { t = x * fin; redessiner = true; }, cadre(k) { camera.position.sub(controles.target).multiplyScalar(k).add(controles.target); redessiner = true; },
-    fermer() { if (!vivant) return; vivant = false; suivi.disconnect(); renderer.domElement.remove(); phase.remove(); pastilles.forEach((e) => e.remove()); if (enCours === this) enCours = null; },
+    fermer() { if (!vivant) return; vivant = false; suivi.disconnect(); controles.removeEventListener('change', bouge); renderer.domElement.remove(); phase.remove(); pastilles.forEach((e) => e.remove()); if (enCours === this) enCours = null; },
   };
+}
+
+// Montre l'avatar dans la zone, avec le même corps et la même scène. Rend { habiller(e), jouer(quoi), fermer, manque (ce qui n'a pas pu s'afficher) }.
+export async function montrerAvatar(zone, e) {
+  enCours?.fermer(); S ||= preparer().catch((x) => { S = null; throw x; }); const s = await S, { renderer, scene, camera, controles, humain } = s; if (!zone.isConnected) return null; enCours?.fermer();
+  if (s.materiel) { scene.remove(s.materiel.g); s.materiel.g.traverse((o) => { o.geometry?.dispose(); }); s.materiel = null; }
+  const fond = scene.background, brume = scene.fog, cible = new THREE.Vector3(0, 1.02, 0); scene.background = null; scene.fog = null; s.sol.visible = s.grille.visible = false; humain.allumer({});
+  const A = new Avatar(scene, humain), regler = { minDistance: controles.minDistance, maxDistance: controles.maxDistance, minPolarAngle: controles.minPolarAngle, maxPolarAngle: controles.maxPolarAngle }; Object.assign(controles, { minDistance: 1.3, maxDistance: 5.5, minPolarAngle: 0.9, maxPolarAngle: 1.66 });
+  let vivant = true, avant = performance.now(), loin = 4;
+  const cadrer = () => { loin = Math.max(3.55, 2.35 / camera.aspect); controles.maxDistance = Math.max(5.5, loin); camera.position.set(0.42, 0.10, 0.9).normalize().multiplyScalar(loin).add(cible); controles.target.copy(cible); controles.update(); };
+  const taille = (premier) => { const l = zone.clientWidth, h = zone.clientHeight; if (!l || !h) return; renderer.setSize(l, h); camera.aspect = l / h; camera.updateProjectionMatrix(); A.u.uTaille.value = h * renderer.getPixelRatio() * 1.6; if (premier === true) cadrer(); };
+  // Glisser vers le haut fait défiler la page, sur le côté tourne l'avatar.
+  zone.prepend(renderer.domElement); const doigt = renderer.domElement.style.touchAction; renderer.domElement.style.touchAction = 'pan-y'; taille(true); const suivi = new ResizeObserver(() => taille()); suivi.observe(zone);
+  function boucle(maintenant) {
+    if (!vivant) return; requestAnimationFrame(boucle); if (document.hidden) { avant = maintenant; return; }
+    const dt = Math.min(0.05, Math.max(0, (maintenant - avant) / 1000)); avant = maintenant; controles.update(); const m = A.maj(dt, camera), q = camera.position.clone();
+    if (m.tremble) camera.position.add(new THREE.Vector3(Math.sin(maintenant / 17), Math.sin(maintenant / 13), 0).multiplyScalar(0.012 * m.tremble)); renderer.render(scene, camera); camera.position.copy(q);
+  }
+  const ici = { avatar: A, habiller: (x) => A.habiller(x), jouer: (q) => A.jouer(q), regarder(devant = true) { const d = camera.position.distanceTo(cible); camera.position.set(devant ? 0.42 : -0.5, 0.10, devant ? 0.9 : -0.9).normalize().multiplyScalar(d).add(cible); controles.update(); },
+    // Image à garder ou à envoyer : la scène redessinée au format portrait, sans rien d'autre que ce qu'on voit.
+    photo(l, h) {
+      const image = document.createElement('canvas'), nette = renderer.getPixelRatio(), q = camera.position.clone(); image.width = l; image.height = h;
+      renderer.setPixelRatio(1); renderer.setSize(l, h, false); camera.aspect = l / h; camera.updateProjectionMatrix(); const d = q.sub(cible), garde = camera.position.clone(); camera.position.copy(cible).add(d.setLength(Math.max(4.1, 2.5 / camera.aspect))); camera.position.y -= 0.2; A.maj(0, camera); renderer.render(scene, camera);
+      const c = image.getContext('2d'); c.fillStyle = '#070a10'; c.fillRect(0, 0, l, h); c.drawImage(renderer.domElement, 0, 0, l, h); camera.position.copy(garde); renderer.setPixelRatio(nette); taille(); return image;
+    },
+    viser(y, d, cote) { cible.set(0, y, 0); controles.minDistance = 0.3; controles.target.copy(cible); camera.position.set(...cote).normalize().multiplyScalar(d).add(cible); controles.update(); },
+    fermer() { if (!vivant) return; vivant = false; suivi.disconnect(); A.fermer(); scene.background = fond; scene.fog = brume; s.sol.visible = s.grille.visible = true; Object.assign(controles, regler); renderer.domElement.style.touchAction = doigt; renderer.domElement.remove(); if (enCours === ici) enCours = null; } };
+  enCours = ici; await A.habiller(e).catch((x) => { ici.manque = x; }); if (!vivant) return null; requestAnimationFrame(boucle); return ici;
 }

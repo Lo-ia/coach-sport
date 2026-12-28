@@ -1,6 +1,7 @@
 // Corps humain réaliste : peau et squelette (corps.glb, corps CC0 fait avec MPFB), muscles sollicités peints sur la peau.
 import * as THREE from 'three';
-import { fabriquerMasque } from './masques.js';
+import { squelette } from './mouvement.js';
+import { fabriquerMasque, vider } from './masques.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const NIVEAUX = {
@@ -50,6 +51,17 @@ export async function chargerCorps() {
   modele = { gltf, zones };
 }
 
+// Corps de femme (outils/corps_femme.py) : mêmes points de peau que l'homme, autres positions et autre squelette au repos.
+let femme = null;
+export const chargerFemme = () => (femme ||= Promise.all(['./corps_femme.json', './corps_femme.bin'].map((f) => fetch(new URL(f, import.meta.url)).then((r) => { if (!r.ok) throw new Error('Corps absent'); return r; })))
+  .then(async ([j, b]) => { const { pas, os } = await j.json(); return { os, pos: Float32Array.from(new Int16Array(await b.arrayBuffer()), (x) => x * pas) }; }).catch((e) => { femme = null; throw e; }));
+// Ombres refaites d'après la forme, sans couture entre les morceaux de peau : q donne le numéro du point de chaque sommet.
+export function ombrer(p, n, q, id) {
+  const nb = q.reduce((a, b) => Math.max(a, b), 0) + 1, s = new Float32Array(nb * 3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < id.length; i += 3) { a.fromArray(p, id[i] * 3); b.fromArray(p, id[i + 1] * 3).sub(a); c.fromArray(p, id[i + 2] * 3).sub(a); b.cross(c); for (let j = 0; j < 3; j++) { const k = q[id[i + j]] * 3; s[k] += b.x; s[k + 1] += b.y; s[k + 2] += b.z; } }
+  for (let i = 0; i < q.length; i++) { const k = q[i] * 3, l = Math.hypot(s[k], s[k + 1], s[k + 2]) || 1; for (let j = 0; j < 3; j++) n[i * 3 + j] = s[k + j] / l; }
+}
+
 export class Humain {
   constructor(scene) {
     this.g = modele.gltf.scene; scene.add(this.g);
@@ -59,10 +71,9 @@ export class Humain {
       this.g.updateMatrixWorld(true);
       modele.os = {};
       this.g.traverse((o) => {
-        if (o.isBone) modele.os[o.name] = { o, q0: o.getWorldQuaternion(new THREE.Quaternion()), p0: o.position.clone(), w0: o.getWorldPosition(new THREE.Vector3()) };
+        if (o.isBone) modele.os[o.name] = { o, q0: o.getWorldQuaternion(new THREE.Quaternion()), p0: o.position.clone(), w0: o.getWorldPosition(new THREE.Vector3()), inv: o.matrixWorld.clone().invert() };
         if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; }
       });
-      modele.teteInv = modele.os.head.o.matrixWorld.clone().invert();
       modele.pret = true;
     }
     this.g.traverse((o) => {
@@ -126,12 +137,30 @@ export class Humain {
       ch.needsUpdate = true;
     }
   }
+  // Donne au corps la silhouette f (chargerFemme) ou, sans f, celle de l'homme : peau, ombres et squelette au repos.
+  silhouette(f = null) {
+    if ((modele.silhouette || null) === f) return; modele.silhouette = f; squelette(f?.os); const os = modele.os, un = new THREE.Vector3(1, 1, 1);
+    for (const [nom, r] of Object.entries(os)) {
+      r.homme ||= { w0: r.w0, p0: r.p0, inv: r.inv }; Object.assign(r, r.homme); const w = f?.os[nom], pere = f?.os[r.o.parent?.name];
+      if (w && pere) { r.w0 = new THREE.Vector3(...w); r.p0 = r.w0.clone().sub(new THREE.Vector3(...pere)).applyQuaternion(os[r.o.parent.name].q0.clone().invert()); r.inv = new THREE.Matrix4().compose(r.w0, r.q0, un).invert(); }
+      r.o.position.copy(r.p0);
+    }
+    this.g.traverse((o) => {
+      if (!o.isSkinnedMesh) return; const g = o.geometry, p = g.attributes.position, n = g.attributes.normal, num = g.attributes._point;
+      const nu = o === this.peaux[0] ? this.origine : null, H = (o.userData.homme ||= { p: (nu?.p || p.array).slice(), n: (nu?.n || n.array).slice(), q: Uint32Array.from({ length: p.count }, (_, i) => Math.round(num.getX(i))) }), sq = o.skeleton; sq.homme ||= sq.boneInverses;   // nu : la peau d'avant toute musculature ; squelette partagé par plusieurs morceaux de peau
+      if (f) { for (let i = 0; i < p.count; i++) for (let j = 0; j < 3; j++) p.array[i * 3 + j] = f.pos[H.q[i] * 3 + j]; ombrer(p.array, n.array, H.q, g.index.array); } else { p.array.set(H.p); n.array.set(H.n); }
+      sq.boneInverses = f ? sq.bones.map((b) => os[b.name].inv) : sq.homme; p.needsUpdate = n.needsUpdate = true;
+      if (o === this.peaux[0]) this.origine = { p: p.array.slice(), n: n.array.slice(), q: H.q };
+    });
+  }
+  get os() { return modele.os; }
+  get zones() { return modele.zones; }
   // Masque posé sur la tête (masques.js) ; « aucun » laisse le visage nu.
-  masquer(nom) {
-    if (modele.masque) { modele.os.head.o.remove(modele.masque.g); modele.masque = null; }
+  masquer(nom, couleur) {
+    if (modele.masque) { modele.os.head.o.remove(modele.masque.g); vider(modele.masque.g); modele.masque = null; }
     const peau = this.peaux.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a));
-    const m = fabriquerMasque(nom, peau.geometry.attributes.position); if (!m) return;
-    m.g.matrixAutoUpdate = false; m.g.matrix.copy(modele.teteInv); modele.os.head.o.add(m.g); modele.masque = m;
+    const m = fabriquerMasque(nom, peau.geometry.attributes.position, couleur); if (!m) return;
+    m.g.matrixAutoUpdate = false; m.g.matrix.copy(modele.os.head.inv); modele.os.head.o.add(m.g); modele.masque = m;
   }
   maj({ P, D }, pose) {
     modele.masque?.maj(pose.effort || 0, this.temps ?? performance.now() / 1000, pose.regard);

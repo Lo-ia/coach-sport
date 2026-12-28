@@ -30,6 +30,9 @@ const COTES = { 'souleve-une-jambe': 'par jambe', 'pont-une-jambe': 'par jambe',
 export const doseDe = (id) => exercice(id)?.kine?.dose[1] || [DOSES[id] || (TENUS.includes(id) ? '5-10 s' : '8-12'), COTES[id]].filter(Boolean).join(' ');
 // Exercice prêt à prescrire : dose et consigne du mouvement de kiné, sinon la dose d'usage en muscu.
 export function prescrire(id) { const d = exercice(id)?.kine?.dose; return { exo: id, series: d ? d[0] : 3, reps: doseDe(id), charge: '', rir: d ? '' : '2', repos: d ? d[2] : 90, note: d?.[3] || '' }; }
+// Répétitions (ou secondes) demandées : la plus basse et la plus haute, d'une fourchette ou d'une liste (« 6, 8, 10 » ; « 3 x 10 » : 10). Zéro : rien de chiffré (« 1 min »). Haut à zéro : pas de plafond (« max », « 8+ », « au moins 8 ») ; « 10 au maximum » en est un.
+export const repsVisees = (x) => { const r = /\bmin/i.test(x.reps || '') ? '' : String(x.reps || '').replace(/^\D*\d+\s*[x×*]\s*(?=\d)/i, ''), l = (/\d+(?:\s*(?:-|–|à|,|;|\/|puis)\s*\d+)*/.exec(r)?.[0].match(/\d+/g) || [0]).map(Number); return { bas: Math.min(...l), max: /\+|\bmoins/i.test(r) || (/\bmax/i.test(r) && !/\d\s*(?:r[ée]p\S*\s*)?(?:au\s+)?max|\bmax\w*\s*:?\s*\d/i.test(r)) ? 0 : Math.max(...l) }; };
+export const parCote = (x) => /\bpar (?:jambe|bras|c[ôo]t[ée]|main|pied)/i.test(x.reps || '');
 export const tenu = (x) => /\d\s*s\b/i.test(x.reps || '');
 // Version maison (ou salle) d'une séance : chaque exercice de l'autre famille est remplacé par son équivalent ; ni la charge ni la consigne propre à l'exercice ne se transposent.
 export function basculer(x, famille) {
