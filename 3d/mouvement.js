@@ -59,6 +59,10 @@ const MAINS = {
     pouce: [[0.66, -0.70, 0.28], [0.80, -0.45, 0.4], [0.86, -0.25, 0.45]] },
   libre: { doigts: { index: [-6, 2, 2], middle: [-3, 4, 3], ring: [0, 6, 4], pinky: [2, 8, 5] }, pouce: [[0.72, -0.62, 0.32], [0.86, -0.42, 0.3], [0.93, -0.28, 0.25]] },
 };
+// Main relâchée : les doigts se replient d'eux-mêmes, de plus en plus vers l'auriculaire.
+MAINS.repos = { doigts: { index: [14, 26, 14], middle: [22, 32, 18], ring: [28, 36, 20], pinky: [32, 38, 22] }, pouce: [[0.74, -0.50, 0.45], [0.88, -0.18, 0.44], [0.90, 0.02, 0.43]] };
+// Mélange de plusieurs mains : { repos: 0.4, barre: 0.6 }.
+const melangerMains = (m) => { const l = Object.entries(m).map(([k, w]) => [MAINS[k], w]), total = l.reduce((s, x) => s + x[1], 0), moyenne = (lire) => l.reduce((s, [x, w]) => s + lire(x) * w, 0) / total; return { doigts: Object.fromEntries(Object.keys(MAINS.barre.doigts).map((d) => [d, [0, 1, 2].map((i) => moyenne((x) => x.doigts[d][i]))])), pouce: [0, 1, 2].map((i) => [0, 1, 2].map((j) => moyenne((x) => x.pouce[i][j]))) }; };
 const PAUME = { long: 0.096, epais: 0.03 }; // centre de la barre dans la main : distance au poignet, et devant la paume
 
 // ---------- Matériel ----------
@@ -84,7 +88,7 @@ function poserBras(c, p, P, D, M) {
   let leve = 40, epaule, sol, f, k, n, poignet;
   for (let tour = 0; tour < 5; tour++) {
     // Rythme scapulo-huméral simplifié : l'omoplate accompagne le bras quand il monte.
-    const haut = (om.haut || 0) + Math.max(0, leve - 40) * 0.17;
+    const haut = (om.haut || 0) + (om['haut_' + c] || 0) + Math.max(0, leve - 40) * 0.17;
     D['clavicle_' + x] = Qt.clone().multiply(eul(0, -s * (om.avant || 0), s * haut, 'YZX'));
     epaule = P['clavicle_' + x].clone().add(tourne(D['clavicle_' + x], ecart('clavicle_' + x, 'upperarm_' + x)));
     const pole = V(br.pole || [s, -1, -0.5]);
@@ -137,7 +141,7 @@ function poserBras(c, p, P, D, M) {
   D['lowerarm_tors_' + x] = D['lowerarm_' + x].clone().multiply(autour(ax, a * 0.92));
   P['_torsion_' + c] = a / D2R;
   // Doigts.
-  const main = MAINS[br.main || (br.prise !== undefined || br.tient ? 'barre' : br.sol ? 'sol' : 'libre')];
+  const main = typeof br.main === 'object' ? melangerMains(br.main) : MAINS[br.main || (br.prise !== undefined || br.tient ? 'barre' : br.sol ? 'sol' : 'libre')];
   for (const [doigt, angles] of Object.entries(main.doigts)) {
     let cumul = 0;
     angles.forEach((g, i) => { cumul += g; D[`${doigt}_0${i + 1}_${x}`] = Dh.clone().multiply(autour(r.pli0, cumul * D2R)); });
@@ -213,6 +217,13 @@ function poseBrute(p, materiel) {
   return { P, D, J, M };
 }
 
+// Debout : hauteur du bassin pour que les deux pieds restent au sol, la jambe la plus sollicitée presque tendue (le corps monte et descend de lui-même quand le poids se déplace).
+export function hauteurDebout(p, tendu = 0.994) {
+  const b = p.bassin, Q = new THREE.Quaternion().setFromEuler(new THREE.Euler((b.tangage || 0) * D2R, (b.lacet || 0) * D2R, (b.roulis || 0) * D2R, 'YXZ')); let s = 0;
+  for (const c of ['g', 'd']) { const r = REP[c], h = tourne(Q, ecart('pelvis', 'thigh_' + r.x)), [x, y, z] = p['jambe_' + c].cible, l = (r.lt + r.lm) * tendu; s += Math.exp(-(y + Math.sqrt(Math.max(0.01, l * l - (b.pos[0] + h.x - x) ** 2 - (b.pos[2] + h.z - z) ** 2)) - h.y) / 0.004); }
+  return -0.004 * Math.log(s);
+}
+export const longueurBras = () => REP.g.lu + REP.g.lw;
 // Levier : point à la distance l d'un centre [y, z], angle a depuis la verticale basse, positif vers l'avant. Sert aux épaules bras tendus autour d'une barre ou des mains.
 const levier = ({ c, a, l }) => v3(0, c[0] - l * Math.cos(a * D2R), c[1] + l * Math.sin(a * D2R));
 // Ancres : on déplace le bassin pour qu'un point (pointes des pieds, barre) reste sur sa cible.

@@ -1,10 +1,9 @@
-// Écran de l'avatar : le personnage en grand, son niveau, les cartes à retourner et le vestiaire.
+// Écran de l'avatar. L'accueil : lui seul, en plein écran, et un bouton. La configuration : équipement, animations, quêtes.
 import { etatAvatar, etatDe, etoiles, forme, gestesAppris, gestesChoisis, FORMES, gravures, ordreCartes, ouvrir, possede, pourquoi, rareteDe, reparations, reparer, souvenirs, tenirCarnet, tirer } from './avatar.js';
 import { unirCarnets } from './carnet.js';
 import { COLLECTION, depart, ETATS, GESTES, objet, PLACES, RARETES } from './collection.js';
 import { fenetre, message } from './commun.js';
 import { etatLecture, lues, reliee } from './courses.js';
-import { nomSeance } from './course.js';
 import { double } from './double.js';
 import { quetes, toutes } from './quetes.js';
 import { icone } from './icones.js';
@@ -12,8 +11,18 @@ import { athlete, etat, monEspace, sauver, tenueExos } from './stockage.js';
 import { aujourdhui, h, jourTexte, lundiDe, plusJours } from './outils.js';
 
 const canon = (x) => JSON.stringify(x), GENRES = ['tete', 'yeux', 'torse', 'epaules', 'bras', 'pieds', 'dos', 'corps', 'aura', 'decor'];
-let vue = null, place = 'tete', onglet = 'quetes';
-export const quitterAvatar = () => { vue?.fermer(); vue = null; };
+// Où la caméra se place pour chaque partie : hauteur, distance (1 : corps entier), de face ou de dos.
+const CADRES = { tete: [1.60, 0.46], yeux: [1.62, 0.40], torse: [1.24, 0.60], epaules: [1.38, 0.55], bras: [1.05, 0.68], pieds: [0.28, 0.58], dos: [1.22, 0.66, false] };
+// Trois niveaux sur la même adresse : l'accueil, la configuration, une partie du corps. Le bouton retour du téléphone remonte d'un niveau.
+let vue = null, onglet = 'tenue', revenir = null; const deplies = new Set();
+const lieu = () => history.state?.avatar || '';
+let ecoute = false;
+function ecouter() {
+  if (ecoute) return; ecoute = true; addEventListener('popstate', () => revenir?.());
+  // Menu « Avatar » touché depuis la configuration : retour à l'accueil, même si l'adresse ne change pas.
+  addEventListener('click', (e) => { if (revenir && lieu() && e.target.closest?.('nav a[href$="/avatar"]')) { e.preventDefault(); history.pushState(null, ''); revenir(); } });
+}
+export const quitterAvatar = () => { vue?.fermer(); vue = null; revenir = null; };
 
 // Remet le carnet à jour avec ce qui est connu aujourd'hui. Courses pas encore relues ce jour : on n'y touche pas, l'autre appareil en sait peut-être plus.
 export function carnetAJour() {
@@ -58,9 +67,9 @@ function ouvrirCartes(K, fini) {
       if (carte.classList.contains('tournee')) return; let r = null; if (!garder(K, () => { r = ouvrir(K, cle) || { objet: x, deja: true, etoiles: etoiles(K, x.id), pourquoi: pourquoi(cle) }; })) return;
       const e = etatDe(K, r.objet.id); face.append(image(r.objet, e), h('small', { class: 'rarete' }, R.nom), h('b', {}, r.objet.nom), crans(e, true), r.deja ? h('small', {}, `Déjà à toi : une étoile de plus${e === null ? '' : ', et un meilleur état'} `, etoilesDe(r.etoiles)) : h('small', {}, PLACES[r.objet.place]), h('em', {}, r.pourquoi));
       carte.classList.add('tournee'); carte.setAttribute('aria-label', `${r.objet.nom}, ${R.nom}. ${r.pourquoi}`); aide.textContent = '';
-      actions.append(h('button', { onclick: () => { if (!garder(K, () => { K.t[r.objet.place] = r.objet.id; K.tl = new Date().toISOString(); })) return; porte = true; place = r.objet.place; suivante(); } }, 'Porter'), h('button', { class: 'principal', onclick: suivante }, file.length ? 'Carte suivante' : 'Terminer'));
+      actions.append(h('button', { onclick: () => { if (!garder(K, () => { K.t[r.objet.place] = r.objet.id; K.tl = new Date().toISOString(); })) return; porte = true; suivante(); } }, 'Porter'), h('button', { class: 'principal', onclick: suivante }, file.length ? 'Carte suivante' : 'Terminer'));
     };
-    zone.replaceChildren(h('small', { class: 'compte' }, total > 1 ? `Carte ${total - file.length} sur ${total}` : 'Une carte pour toi'), carte, aide, actions, file.length > 1 && h('button', { class: 'discret', onclick: () => { let n = 0; if (!garder(K, () => { for (const c of [cle, ...file]) if (ouvrir(K, c)) n++; })) return; file.length = 0; d.close(); message(`${n} cartes ouvertes : tout est dans le vestiaire.`); } }, 'Tout ouvrir'));
+    zone.replaceChildren(h('small', { class: 'compte' }, total > 1 ? `Carte ${total - file.length} sur ${total}` : 'Une carte pour toi'), carte, aide, actions, file.length > 1 && h('button', { class: 'discret', onclick: () => { let n = 0; if (!garder(K, () => { for (const c of [cle, ...file]) if (ouvrir(K, c)) n++; })) return; file.length = 0; d.close(); message(`${n} cartes ouvertes : tout est dans ton équipement.`); } }, 'Tout ouvrir'));
   }
   document.body.append(d); d.showModal(); suivante();
 }
@@ -72,22 +81,29 @@ function fiche(K, x, porter, refaire) {
     e !== null && e < 4 && h('p', { class: 'aide' }, dispo ? `Tu as ${dispo} réparation${dispo > 1 ? 's' : ''}. Une réparation fait gagner un cran.` : 'Une semaine notée 8 ou plus donne une réparation. Recevoir le même objet le répare aussi.'),
     a && h('div', { class: 'actions' }, e !== null && e < 4 && dispo > 0 && h('button', { onclick: () => { let ok = false; if (!garder(K, () => { ok = reparer(K, x.id); }) || !ok) return; f.fermer(); message(`${x.nom} : ${ETATS[etatDe(K, x.id)].toLowerCase()}.`); refaire(); fiche(K, x, porter, refaire); } }, 'Réparer'), h('button', { class: 'principal', onclick: () => { f.fermer(); porter(x.id); } }, 'Porter'))), R));
 }
-// Choix du personnage : proposé avec les quêtes tant qu'il n'est pas fait, et toujours en haut du vestiaire.
-const personnage = (K, choisir) => h('div', { class: 'personnage', role: 'group', 'aria-label': 'Ton personnage' }, h('span', {}, 'Ton personnage'), [[false, 'Homme'], [true, 'Femme']].map(([f, nom]) => { const oui = (K.t.femme === true) === f; return h('button', { class: 'pilule' + (oui ? ' actif' : ''), 'aria-pressed': String(oui), onclick: () => choisir(f) }, nom); }));
+const personnage = (K, choisir) => h('div', { class: 'personnage', role: 'group', 'aria-label': 'Ton personnage' }, [[false, 'Homme'], [true, 'Femme']].map(([f, nom]) => { const oui = (K.t.femme === true) === f; return h('button', { class: oui ? 'porte' : '', 'aria-pressed': String(oui), onclick: () => choisir(f) }, nom); }));
 const dansExos = () => { const b = h('button', { class: 'dans-exos', role: 'switch', onclick: () => { const oui = !tenueExos.lire(); try { tenueExos.ecrire(oui ? 1 : null); } catch { return message('La mémoire du navigateur est pleine.', true); } dire(); message(oui ? 'Ton avatar fait maintenant les démonstrations des exercices.' : 'Le mannequin reprend les démonstrations.'); } }, h('span', {}, h('b', {}, 'Mon avatar dans les exercices'), h('small', {}, 'Il fait les démonstrations 3D à la place du mannequin')), h('i', { 'aria-hidden': 'true' })), dire = () => b.setAttribute('aria-checked', String(!!tenueExos.lire())); dire(); return b; };
 // ---------- Animations ----------
 const imageGeste = (g) => { const n = GESTES.indexOf(g), i = h('span', { class: 'objet-image geste', 'aria-hidden': 'true' }); i.style.backgroundPosition = `${(n % 4) / 3 * 100}% ${Math.floor(n / 4) / (Math.ceil(GESTES.length / 4) - 1) * 100}%`; return i; };
 function ecranGestes(K, basculer) {
   const su = gestesAppris(K), l = gestesChoisis(K);
-  return [h('p', { class: 'aide' }, 'Coche celles que ton avatar joue tout seul sur l’accueil. Touche-le pour lancer la suivante.'),
+  return [h('p', { class: 'aide' }, 'Touche celles que ton avatar joue de temps en temps sur l’accueil. Entre deux, il attend.'),
     h('div', { class: 'objets' }, GESTES.map((g) => { const la = su.includes(g), oui = l.includes(g.id); return teinte(h('button', { class: `objet ${la ? '' : 'cache'} ${oui ? 'porte' : ''}`, 'aria-pressed': la ? String(oui) : null, 'aria-label': la ? `${g.nom}, ${RARETES[g.rarete].nom}${oui ? ', choisie' : ''}` : `${g.nom}, ${RARETES[g.rarete].nom}, à apprendre au niveau ${g.niveau}`, onclick: () => (la ? basculer(g.id, !oui) : message(`Tu l’apprends au niveau ${g.niveau}.`)) }, imageGeste(g), h('b', {}, g.nom), h('small', {}, la ? RARETES[g.rarete].nom : `Niveau ${g.niveau}`)), RARETES[g.rarete]); }))];
 }
-function vestiaire(K, porter, choisir) {
-  const t = tenueDe(K), l = COLLECTION.filter((x) => x.place === place), ordre = [...l.filter((x) => possede(K, x.id)), ...l.filter((x) => !possede(K, x.id))];
-  const dispo = reparations(K);
-  return [personnage(K, choisir), dansExos(), dispo > 0 && COLLECTION.some((x) => { const e = etatDe(K, x.id); return e !== null && e < 4; }) && h('p', { class: 'a-reparer' }, `${dispo} réparation${dispo > 1 ? 's' : ''} à utiliser : touche un objet que tu portes.`), h('div', { class: 'places', role: 'group', 'aria-label': 'Partie du corps' }, GENRES.map((p) => h('button', { class: 'pilule' + (p === place ? ' actif' : ''), 'aria-pressed': String(p === place), onclick: () => { place = p; porter(null); } }, PLACES[p]))),
-    h('div', { class: 'objets' }, !depart(place) && h('button', { class: 'objet' + (t[place] ? '' : ' porte'), onclick: () => porter('') }, h('span', { class: 'objet-image rien' }), h('b', {}, place === 'aura' ? 'Aura de ta forme' : 'Rien')),
-      ordre.map((x) => { const a = possede(K, x.id), porte = t[place] === x.id, b = h('button', { class: `objet ${a ? '' : 'cache'} ${porte ? 'porte' : ''}`, 'aria-label': a ? `${x.nom}, ${RARETES[x.rarete].nom}${porte ? ', porté' : ''}` : `Objet ${RARETES[x.rarete].nom}, pas encore gagné`, onclick: () => (a && !porte ? porter(x.id) : fiche(K, x, porter, () => porter(x.id))) }, image(x, a ? etatDe(K, x.id) : null), h('b', {}, a ? x.nom : '?'), a && crans(etatDe(K, x.id)), a && etoilesDe(etoiles(K, x.id))); return teinte(b, RARETES[x.rarete]); }))];
+// Équipement : une tuile par partie du corps, avec ce qui est porté. Toucher une tuile ouvre ses objets.
+function equipement(K, aller) {
+  const t = tenueDe(K), dispo = reparations(K), tuile = (p, img, nom, ...plus) => h('button', { class: 'tuile', onclick: () => aller(p) }, img, h('small', {}, nom), ...plus);
+  return [dispo > 0 && Object.values(t).some((id) => { const e = id && etatDe(K, id); return typeof e === 'number' && e < 4; }) && h('p', { class: 'a-reparer' }, `${dispo} réparation${dispo > 1 ? 's' : ''} à utiliser sur ce que tu portes.`),
+    h('div', { class: 'tuiles' }, tuile('perso', h('span', { class: 'objet-image rien silhouette', 'aria-hidden': 'true' }, icone('athletes')), 'Personnage', h('b', {}, K.t.femme === undefined ? 'À choisir' : K.t.femme ? 'Femme' : 'Homme')),
+      GENRES.map((p) => { const x = objet(t[p]); return tuile(p, x ? image(x, etatDe(K, x.id)) : h('span', { class: 'objet-image rien silhouette' }, COLLECTION.some((o) => o.place === p && possede(K, o.id)) && icone('plus')), PLACES[p], h('b', {}, x ? x.nom : p === 'aura' ? 'De ta forme' : 'Rien'), x && crans(etatDe(K, x.id))); })), h('p', { class: 'aide' }, `Ta collection : ${COLLECTION.filter((x) => possede(K, x.id)).length} objets sur ${COLLECTION.length}.`)];
+}
+// Une partie du corps : ce qui est porté, puis tous ses objets.
+function partie(K, p, porter, choisir) {
+  if (p === 'perso') return [personnage(K, choisir), h('p', { class: 'aide' }, 'Tout ton équipement s’adapte. Tu peux changer quand tu veux.'), dansExos()];
+  const t = tenueDe(K), l = COLLECTION.filter((x) => x.place === p), ordre = [...l.filter((x) => possede(K, x.id)), ...l.filter((x) => !possede(K, x.id))], x = objet(t[p]), e = x ? etatDe(K, x.id) : null, voir = (o) => fiche(K, o, porter, () => porter(o.id));
+  return [x && teinte(h('div', { class: 'porte-ici' }, h('div', {}, h('small', {}, 'Tu portes'), h('b', {}, x.nom), h('span', {}, h('small', { class: 'rarete' }, RARETES[x.rarete].nom), ' ', etoilesDe(etoiles(K, x.id))), crans(e, true)), h('button', { class: e !== null && e < 4 && reparations(K) > 0 ? 'principal' : '', onclick: () => voir(x) }, e !== null && e < 4 && reparations(K) > 0 ? 'Réparer' : 'Détails')), RARETES[x.rarete]),
+    h('div', { class: 'objets' }, !depart(p) && h('button', { class: 'objet' + (t[p] ? '' : ' porte'), 'aria-pressed': String(!t[p]), onclick: () => porter('') }, h('span', { class: 'objet-image rien' }), h('b', {}, p === 'aura' ? 'Aura de ta forme' : 'Rien')),
+      ordre.map((o) => { const a = possede(K, o.id), oui = t[p] === o.id, b = h('button', { class: `objet ${a ? '' : 'cache'} ${oui ? 'porte' : ''}`, 'aria-pressed': a ? String(oui) : null, 'aria-label': a ? `${o.nom}, ${RARETES[o.rarete].nom}${oui ? ', porté' : ''}` : `Objet ${RARETES[o.rarete].nom}, pas encore gagné`, onclick: () => (a && !oui ? porter(o.id) : voir(o)) }, image(o, a ? etatDe(K, o.id) : null), h('b', {}, a ? o.nom : '?'), a ? crans(etatDe(K, o.id)) : h('small', {}, 'À gagner'), a && etoilesDe(etoiles(K, o.id))); return teinte(b, RARETES[o.rarete]); }))];
 }
 const regles = (A) => h('div', { class: 'regles' }, h('p', {}, 'Ton avatar grandit avec ', h('b', {}, 'tes progrès à toi'), ', pas avec ton chrono. Un débutant et un champion avancent à la même vitesse.'),
   h('ul', {}, h('li', {}, 'Chaque séance rapporte selon sa note, jusqu’à 100 d’énergie. Un test, 150.'), h('li', {}, 'Le bilan de la semaine tombe le lundi. À 8 ou plus : 200, et la série fait monter ce bonus jusqu’à moitié plus.'), h('li', {}, 'En faire nettement trop coûte de l’énergie : l’avatar surchauffe.'), h('li', {}, 'Un repos prévu ne casse pas ta série. S’arrêter parce qu’on a mal est récompensé.'), h('li', {}, 'Un niveau atteint reste acquis.'), h('li', {}, 'Un objet reçu en double gagne une étoile. À trois étoiles, une armure devient dorée.'), h('li', {}, 'Un équipement arrive dans un état tiré au sort, de dégradé à parfait. Une semaine à 8 ou plus donne une réparation.'), h('li', {}, 'De nouvelles animations s’apprennent en montant de niveau.')),
@@ -126,35 +142,42 @@ async function partagerImage(A) {
   fenetre('Ton avatar', [h('img', { class: 'photo-avatar', src: adresse, alt: `Avatar de niveau ${A.n}, forme ${A.forme.nom}` }), h('div', { class: 'actions' }, h('button', { class: envoyable ? '' : 'principal', onclick: garder }, 'Enregistrer'), envoyable && h('button', { class: 'principal', onclick: () => navigator.share({ files: [fichier] }).catch((e) => { if (e.name !== 'AbortError') message('Partage impossible : enregistre l’image.', true); }) }, 'Partager'))]);
 }
 
-// L'avatar est la page d'accueil : la séance du jour reste à portée de main.
-function duJour(K) {
-  const E = monEspace(), jour = aujourdhui(), faite = (s) => !!(s.retour?.fait || K.f[s.id]?.[1]), l = E.seances.filter((s) => s.date === jour).sort((a, b) => (a.heure || '').localeCompare(b.heure || '')), s = l.find((x) => !faite(x)) || l[0]; if (!s) return h('a', { class: 'du-jour', href: '#/moi/jour' }, h('span', {}, h('small', {}, 'Aujourd’hui'), h('b', {}, 'Repos')), icone('droite'));
-  return h('a', { class: 'du-jour', href: '#/moi/seance/' + s.id }, h('span', {}, h('small', {}, faite(s) ? 'Aujourd’hui · faite' : l.length > 1 ? `Aujourd’hui · ${l.length} séances` : 'Aujourd’hui'), h('b', {}, s.sport === 'course' ? nomSeance(s, E.allures) : s.titre || 'Musculation')), icone('droite'));
-}
 // ---------- Écran ----------
+const ONGLETS = [['tenue', 'Équipement'], ['gestes', 'Animations'], ['quetes', 'Quêtes']];
+// Partie repliée : reste ouverte quand l'écran est redessiné, par une synchronisation par exemple.
+const plie = (cle, titre, ...l) => h('details', { class: 'consigne', open: deplies.has(cle), ontoggle: (e) => { if (e.target.isConnected) deplies[e.target.open ? 'add' : 'delete'](cle); } }, h('summary', { onclick: (e) => deplies[e.currentTarget.parentNode.open ? 'delete' : 'add'](cle) }, titre), ...l);
 export function ecranAvatar() {
   const K = carnetAJour(); if (!K) return h('p', { class: 'vide' }, 'Ton avatar apparaît avec ton premier plan.');
-  const scene = h('div', { class: 'scene avatar' }, h('div', { class: 'attente' }, 'Chargement…')), haut = h('div', { class: 'niveau' }), bas = h('div', { class: 'bas-avatar' }), corps = h('div', { class: 'panneau' }), souci = (e) => { console.warn(e); message(navigator.onLine === false ? 'Cet objet n’est pas encore sur ton appareil : il s’affichera avec internet.' : 'Cet objet n’a pas pu s’afficher.', true); };
-  const porter = (id) => { if (id !== null) { if (!garder(K, () => { K.t[place] = id; K.tl = new Date().toISOString(); })) return; vue?.habiller(apparence(K, etatAvatar(K))).catch(souci); if (id && place !== 'decor') vue?.regarder(place !== 'dos'); } dessiner(); };
-  const choisir = (f) => { const premier = K.t.femme === undefined; if (!garder(K, () => { K.t.femme = f; K.tf = new Date().toISOString(); })) return; vue?.habiller(apparence(K, etatAvatar(K))).catch(souci); vue?.regarder(true); if (premier) message('C’est noté. Tu peux changer en haut du vestiaire.'); dessiner(); };
-  const bouge = () => !matchMedia('(prefers-reduced-motion: reduce)').matches, jouerTout = () => vue?.avatar.repertoire(bouge() ? gestesChoisis(K) : []);
-  const basculer = (id, oui) => { const l = gestesChoisis(K); if (!garder(K, () => { K.t.gestes = GESTES.map((g) => g.id).filter((x) => (x === id ? oui : l.includes(x))); K.tg = new Date().toISOString(); })) return; jouerTout(); if (oui) vue?.jouer(id); dessiner(); };
+  const scene = h('div', { class: 'scene avatar' }, h('div', { class: 'attente' }, 'Chargement…')), haut = h('div', { class: 'haut-avatar' }), corps = h('div', { class: 'panneau' }), entrer = h('button', { class: 'personnaliser', onclick: () => aller('config') }), ecran = h('div', { class: 'ecran-avatar' }, scene, haut, corps, entrer), souci = (e) => { console.warn(e); message(navigator.onLine === false ? 'Cet objet n’est pas encore sur ton appareil : il s’affichera avec internet.' : 'Cet objet n’a pas pu s’afficher.', true); };
+  const refaire = () => vue?.habiller(apparence(K, etatAvatar(K))).catch(souci), bouge = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Accueil : ce que le bouton et le menu cachent en bas, au milieu de l'écran. Le personnage se place au-dessus.
+  const cache = () => { if (lieu()) return 0; const z = scene.getBoundingClientRect(), m = z.left + z.width / 2; return Math.max(0, ...[entrer, document.querySelector('nav')].map((e) => e?.getBoundingClientRect()).filter((r) => r?.width && r.left < m + 60 && r.right > m - 60 && r.top > z.top + z.height * 0.4).map((r) => z.bottom - r.top + 10)); };
+  // Dans une partie du corps, la caméra s'approche et l'avatar ne fait que respirer : on voit ce qu'on choisit.
+  const cadrer = () => { if (!vue) return; const [y, part, devant] = CADRES[lieu()] || (lieu() ? [1.09, 1.06] : [0.93, 1]); vue.degager?.(cache); vue.approcher(y, part, devant, !bouge()); vue.avatar.doux = !bouge(); vue.avatar.immobile = !!CADRES[lieu()]; vue.avatar.repertoire(bouge() && !CADRES[lieu()] ? gestesChoisis(K) : []); };
+  function aller(ou) { history.pushState({ avatar: ou }, ''); montrer(true); }
+  const montrer = (change) => { dessiner(); cadrer(); if (change) scrollTo(0, 0); };
+  const porter = (id) => { const p = lieu(); if (!GENRES.includes(p) || !garder(K, () => { K.t[p] = id; K.tl = new Date().toISOString(); })) return; refaire(); dessiner(); };
+  const choisir = (f) => { if (!garder(K, () => { K.t.femme = f; K.tf = new Date().toISOString(); })) return; refaire(); dessiner(); };
+  const basculer = (id, oui) => { const l = gestesChoisis(K); if (!garder(K, () => { K.t.gestes = GESTES.map((g) => g.id).filter((x) => (x === id ? oui : l.includes(x))); K.tg = new Date().toISOString(); })) return; cadrer(); if (oui) vue?.jouer(id); dessiner(); };
+  const cartes = () => ouvrirCartes(K, (p) => { if (p) { refaire(); vue?.jouer('fier'); } dessiner(); rafraichirPastille(); });
+  const niveau = (A) => { const e = h('div', { class: 'niveau' }, h('div', {}, h('b', {}, `Niveau ${A.n}`), h('span', {}, `Forme ${A.forme.nom}`)), h('div', { class: 'jauge', role: 'progressbar', 'aria-label': 'Énergie vers le niveau suivant', 'aria-valuemin': 0, 'aria-valuemax': A.pour, 'aria-valuenow': A.dans }, h('i')), h('small', {}, surchauffe(K) ? 'En surchauffe : tu en as fait trop, récupère.' : `${A.manque} d’énergie avant le niveau ${A.n + 1}${A.suivante && A.suivante.n === A.n + 1 ? ` et la forme ${A.suivante.nom}` : ''}`), A.serie > 1 && h('small', {}, `${A.serie} semaines d’affilée`)); e.style.setProperty('--part', `${Math.max(2, (A.dans / A.pour) * 100)}%`); return e; };
   function dessiner() {
-    const A = etatAvatar(K), n = A.aOuvrir.length, eus = COLLECTION.filter((x) => possede(K, x.id)).length; scene.style.setProperty('--part', `${Math.max(2, (A.dans / A.pour) * 100)}%`);
-    haut.replaceChildren(h('div', {}, h('b', {}, `Niveau ${A.n}`), h('span', {}, A.forme.nom)), h('div', { class: 'jauge', role: 'progressbar', 'aria-label': 'Énergie vers le niveau suivant', 'aria-valuemin': 0, 'aria-valuemax': A.pour, 'aria-valuenow': A.dans }, h('i')), h('small', {}, surchauffe(K) ? 'En surchauffe : tu en as fait trop, récupère.' : `${A.manque} d’énergie avant le niveau ${A.n + 1}${A.suivante && A.suivante.n === A.n + 1 ? ` et la forme ${A.suivante.nom}` : ''}`));
-    bas.replaceChildren(...[A.serie > 1 && h('span', { class: 'serie' }, `${A.serie} semaines d’affilée`), n > 0 && h('button', { class: 'principal ouvrir', onclick: () => ouvrirCartes(K, (p) => { if (p) vue?.habiller(apparence(K, etatAvatar(K))).catch(souci); if (p) vue?.jouer('fier'); dessiner(); rafraichirPastille(); }) }, n > 1 ? `${n} cartes à retourner` : '1 carte à retourner')].filter(Boolean));
-    corps.replaceChildren(h('div', { class: 'onglets-avatar', role: 'group' }, [['quetes', 'Quêtes'], ['gestes', 'Animations'], ['vestiaire', `Vestiaire · ${eus}/${COLLECTION.length}`], ['duel', 'Duel'], ['regles', 'Règles']].map(([k, t]) => h('button', { class: 'pilule' + (k === onglet ? ' actif' : ''), 'aria-pressed': String(k === onglet), onclick: () => { onglet = k; dessiner(); } }, t))), ...(onglet === 'regles' ? [regles(A)] : onglet === 'quetes' ? [K.t.femme === undefined && personnage(K, choisir), ecranQuetes(K)] : onglet === 'duel' ? [ecranDuel(K)] : onglet === 'gestes' ? ecranGestes(K, basculer) : vestiaire(K, porter, choisir)).filter(Boolean));
+    const A = etatAvatar(K), n = A.aOuvrir.length, ou = lieu(), p = ou === 'perso' || GENRES.includes(ou) ? ou : ''; ecran.classList.toggle('config', !!ou);
+    entrer.replaceChildren(...['Personnaliser', n > 0 && h('span', { class: 'compteur', 'aria-label': n > 1 ? `${n} cartes à retourner` : '1 carte à retourner' }, String(n))].filter(Boolean)); if (!ou) return corps.replaceChildren();
+    haut.replaceChildren(h('button', { class: 'rond', 'aria-label': 'Retour', onclick: () => history.back() }, icone('gauche')), h('div', {}, h('b', {}, p ? (p === 'perso' ? 'Personnage' : PLACES[p]) : 'Mon avatar'), !p && h('small', {}, `Niveau ${A.n} · ${A.forme.nom}`)), p ? h('span') : h('button', { class: 'rond', 'aria-label': 'Partager une image de ton avatar', onclick: () => partagerImage(etatAvatar(K)).catch((e) => { console.warn(e); message('L’image n’a pas pu être créée.', true); }) }, icone('photo')));
+    corps.replaceChildren(...(p ? partie(K, p, porter, choisir) : [n > 0 && h('button', { class: 'principal geant ouvrir', onclick: cartes }, n > 1 ? `Retourner tes ${n} cartes` : 'Retourner ta carte'),
+      h('div', { class: 'segments larges', role: 'group', 'aria-label': 'Configuration' }, ONGLETS.map(([k, t]) => h('button', { class: k === onglet ? 'actif' : '', 'aria-pressed': String(k === onglet), onclick: () => { onglet = k; dessiner(); } }, t))),
+      ...(onglet === 'tenue' ? equipement(K, aller) : onglet === 'gestes' ? ecranGestes(K, basculer) : [niveau(A), h('h3', {}, 'Cette semaine'), ecranQuetes(K), plie('duel', 'Duel contre toi il y a 3 mois', ecranDuel(K)), plie('regles', 'Comment ça marche', regles(A))])]).filter(Boolean));
   }
   const rafraichirPastille = () => document.querySelector('nav a[href$="/avatar"]')?.classList.toggle('neuf', nouveauteAvatar());
-  scene.append(haut, h('button', { class: 'rond photo', 'aria-label': 'Partager une image de ton avatar', onclick: () => partagerImage(etatAvatar(K)).catch((e) => { console.warn(e); message('L’image n’a pas pu être créée.', true); }) }, icone('photo')), bas); dessiner();
   (async () => {
-    quitterAvatar(); const A = etatAvatar(K), vu = K.vu || A.n, monte = A.n > vu, avant = monte && forme(vu).i !== A.forme.i ? { ...apparence(K, A), forme: forme(vu).i } : apparence(K, A);
+    vue?.fermer(); vue = null; const A = etatAvatar(K), vu = K.vu || A.n, monte = A.n > vu, avant = monte && forme(vu).i !== A.forme.i ? { ...apparence(K, A), forme: forme(vu).i } : apparence(K, A);
     if (K.vu !== A.n) { garder(K, () => { K.vu = A.n; }); rafraichirPastille(); }   // vu, même si la 3D manque sur ce téléphone
-    const { montrerAvatar } = await import('./vue3d.js'); if (!scene.isConnected) return; const v = await montrerAvatar(scene, avant); if (!v) return; if (!scene.isConnected) return v.fermer(); vue = v; jouerTout(); scene.querySelector('.attente')?.remove(); if (v.manque) souci(v.manque);
+    const { montrerAvatar } = await import('./vue3d.js'); if (!scene.isConnected) return; const v = await montrerAvatar(scene, avant); if (!v) return; if (!scene.isConnected) return v.fermer(); vue = v; cadrer(); scene.querySelector('.attente')?.remove(); if (v.manque) souci(v.manque);
     { const voulue = { ...apparence(K, etatAvatar(K)), forme: avant.forme }; if (canon(voulue) !== canon(avant)) v.habiller(voulue).catch(souci); }   // tenue ou personnage changés pendant le chargement
     if (monte) { scene.append(h('div', { class: 'fete' }, h('b', {}, `Niveau ${A.n}`), avant.forme !== A.forme.i && h('span', {}, `Forme ${A.forme.nom}`))); v.jouer('transformer'); if (avant.forme !== A.forme.i) setTimeout(() => { if (vue === v) v.habiller(apparence(K, A)).catch(souci); }, 2100); setTimeout(() => scene.querySelector('.fete')?.remove(), 5200); }
   })().catch((e) => { console.warn(e); const a = scene.querySelector('.attente'); if (a) a.textContent = navigator.onLine === false ? 'La 3D s’affichera avec internet.' : 'La 3D n’a pas pu s’afficher.'; });
   // Toucher l'avatar, sans le faire tourner : il joue l'animation suivante.
   let touche = null; scene.addEventListener('pointerdown', (e) => { touche = e.target.tagName === 'CANVAS' ? [e.clientX, e.clientY] : null; }); scene.addEventListener('pointerup', (e) => { if (touche && Math.hypot(e.clientX - touche[0], e.clientY - touche[1]) < 8) vue?.avatar.suivant(); touche = null; });
-  return h('div', { class: 'ecran-avatar' }, scene, h('div', {}, duJour(K), corps));
+  ecouter(); revenir = () => { if (ecran.isConnected) montrer(true); }; dessiner(); return ecran;
 }

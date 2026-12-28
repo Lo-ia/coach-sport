@@ -2,10 +2,11 @@
 // Tout est dessin : la musculature suit l'énergie gagnée, ce n'est pas une mesure du corps de la personne.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { calculerPose } from './mouvement.js';
+import { calculerPose, hauteurDebout, longueurBras } from './mouvement.js';
 import { chargerFemme, femmeExercice, ombrer } from './humain.js';
 import { CENTRE, VISAGE, coque, toile, vider, yeux } from './masques.js';
 import { EXPRESSIONS } from './regards.js';
+import { Attente, Souplesse } from './attente.js';
 import { DEBOUT, GESTES, lisse, mel, meler, regardDe } from './gestes.js';
 import { POSES_OBJETS } from './objets.js';
 
@@ -247,7 +248,7 @@ const FIER = { ...DEBOUT, ...deux('bras', (s) => (s > 0 ? { vers: [0.21, -0.47, 
 
 export class Avatar {
   constructor(scene, humain) {
-    this.scene = scene; this.H = humain; this.t = 0; this.pieces = {}; this.demande = {}; this.visage = null;
+    this.scene = scene; this.H = humain; this.t = 0; this.pieces = {}; this.corps = new Attente(); this.souplesse = new Souplesse(); this.yeux = { ...EXPRESSIONS.calme }; this.demande = {}; this.visage = null;
     const c = () => ({ value: new THREE.Color() }); this.u = { uTemps: { value: 0 }, uSouffle: { value: 0 }, uLueur: { value: 0 }, uFissure: { value: 0 }, uCorps: c(), uFendu: c(), uAura: c(), uAura2: c(), uForce: { value: 0 }, uEclairs: { value: 0 }, uFlash: { value: 0 }, uVapeur: { value: 0 }, uPoints: { value: 0 }, uCrins: { value: 0 }, uTaille: { value: 900 }, uFemme: { value: 0 } };
     this.avant = humain.peaux[0].material; humain.peaux[0].material = this.peau = matiere(this.u);
     this.arriere = voile(this.u, false); this.devant = voile(this.u, true); this.points = etincelles(this.u); this.crins = criniere(this.u); this.crins.matrixAutoUpdate = false; this.crins.matrix.copy(humain.os.head.inv); humain.os.head.o.add(this.crins);
@@ -280,21 +281,30 @@ export class Avatar {
     if (place === 'tete') { if (this.visage) vider(this.visage.o); this.visage = visage; const main = { bandeau: 'bandeau', renard: 'renard', kintsugi: 'kintsugi' }[id]; this.H.masquer(visage ? 'aucun' : main || VISAGE, main ? undefined : couleur); if (main && etat !== undefined) this.H.masque?.g.traverse((x) => { if (x.material?.isMeshStandardMaterial) { const vieux = x.material; x.material = user(vieux, null, etat, true); vieux.dispose(); } }); this.mainCasque = !!visage && P.crete; }
     if (erreur) { this.demande[place] = null; throw erreur; }
   }
-  jouer(quoi) { this.scenette = { quoi, t: 0 }; }
+  // Vrai pendant une figure au sol ou en l'air, qu'on ne coupe pas en route.
+  get figure() { const S = this.scenette, G = S?.parti && GESTES[S.quoi]; return !!G && !G.souple; }
+  jouer(quoi) { this.scenette = { quoi, t: 0, attend: 0 }; }
   // Gestes joués tout seuls, l'un après l'autre, avec un temps calme entre deux.
   repertoire(l) { this.gestes = l.filter((id) => GESTES[id]); this.attente = 1.6; }
   suivant() { if (!this.gestes?.length || this.scenette) return; this.rang = ((this.rang ?? -1) + 1) % this.gestes.length; this.jouer(this.gestes[this.rang]); }
   maj(dt, camera) {
-    const t = (this.t += dt), u = this.u, R = this.repos || { force: 0, eclairs: 0, points: 0, crins: 0 }; let pose = DEBOUT, plus = 0, tour = 0, calme = 1, recul = 0, eclats = 0, flash = 0, tremble = 0, regard = EXPRESSIONS[this.chaud ? 'souffle' : 'calme'];
-    const cycle = t % 14; if (!this.chaud) { if (cycle > 5 && cycle < 6.1) regard = EXPRESSIONS.clin; else if (cycle > 9 && cycle < 11) regard = EXPRESSIONS.content; }
-    if (!this.scenette && this.gestes?.length && !this.chaud && (this.attente -= dt) <= 0) this.suivant();
-    const S = this.scenette; if (S) { S.t += dt; const x = S.t, G = GESTES[S.quoi];
-      if (G) { const k = lisse(0, 0.5, x) * (1 - lisse(G.duree - 0.5, G.duree, x)); pose = G.pose(Math.min(x, G.duree)); tour = G.tour?.(x) || 0; recul = (G.recul || 0) * k; this.centre = (G.centre || 0) * k; plus = (G.plus || 0) * k; eclats = -plus; if (k > 0.3) regard = regardDe(S.quoi); calme = 1 - k; if (x >= G.duree) { this.scenette = null; this.attente = 5; } }
-      else if (S.quoi === 'transformer') { const c = lisse(0, 0.7, x), e = lisse(2.1, 2.3, x), f = lisse(3.8, 4.7, x); pose = f ? meler(ECLAT, DEBOUT, f) : e ? meler(CHARGE, ECLAT, e) : meler(DEBOUT, CHARGE, c); tremble = c * (1 - f) * (e ? 0.35 : 1); plus = c * lisse(0.2, 2.1, x) * 0.7 * (1 - f) + e * (1 - f) * 0.6; flash = x > 2.05 ? Math.exp(-2.6 * (x - 2.05)) * 1.5 : 0.25 * lisse(1.2, 2.05, x); regard = EXPRESSIONS[f > 0.5 ? 'content' : 'force']; if (x > 4.8) this.scenette = null; }
-      else { const c = lisse(0, 0.35, x), f = lisse(2.2, 2.7, x); pose = meler(DEBOUT, FIER, c * (1 - f)); plus = 0.35 * c * (1 - f); flash = 0.5 * Math.exp(-3 * x); regard = EXPRESSIONS.content; if (x > 2.8) this.scenette = null; } }
-    const s = Math.sin(t * (this.chaud ? 3.4 : 1.9)), appui = 0.011 * Math.sin(t * 0.55) * calme * (this.scenette ? 0 : 1); this.appui = mel(this.appui || 0, appui, Math.min(1, dt * 3)); TEMPS.value = u.uTemps.value = t; u.uSouffle.value = 0.5 + 0.5 * s; const v = tremble * 0.004;
-    pose = { ...pose, regard, bassin: { ...pose.bassin, pos: pose.bassin.pos.map((p, i) => p + (i === 1 ? 0.0015 * s : i === 0 ? this.appui : 0) + v * Math.sin(t * (61 + i * 13))) }, thorax: { ...pose.thorax, flex: (pose.thorax?.flex || 0) - 0.7 * s, rot: (pose.thorax?.rot || 0) + 1.5 * calme * Math.sin(t * 0.7), incl: (pose.thorax?.incl || 0) - 130 * this.appui }, tete: { ...pose.tete, rot: (pose.tete?.rot || 0) + (5 * Math.sin(t * 0.45) + 7 * Math.sin(t * 0.19 + 1)) * calme } };
-    { const a = tour * Math.PI / 180, c = S ? this.centre || 0 : 0; this.H.g.rotation.y = a; this.H.g.position.set(-c * Math.sin(a), 0, -c * Math.cos(a)); } const C = calculerPose(pose, [], []); this.H.maj(C, pose); this.suivreCorps(C.P, dt, camera); this.visage?.maj(pose.effort || 0, t, regard);
+    const t = (this.t += dt), u = this.u, R = this.repos || { force: 0, eclairs: 0, points: 0, crins: 0 }; let plus = 0, tour = 0, recul = 0, eclats = 0, flash = 0, tremble = 0, geste = null, melange = 0, net = false, regard = EXPRESSIONS[this.chaud ? 'souffle' : 'calme'];
+    if (!this.scenette && !this.immobile && this.gestes?.length && !this.chaud && (this.attente -= dt) <= 0) this.suivant();
+    // Un geste attend que la personne se soit remise droite, les deux pieds en place ; il s'enchaîne ensuite sans coupure, à l'aller comme au retour.
+    const S = this.scenette, C0 = this.corps, face = Math.atan2(camera.position.x, camera.position.z) * 180 / Math.PI, attente = C0.maj(dt, face, { calme: !!S || !!this.immobile, chaud: this.chaud, doux: this.doux, effort: this.effort || 0, bras: longueurBras() / 0.570 }); attente.bassin.pos[1] = hauteurDebout(attente);
+    if (!this.chaud) { const c = t % 23; if (c > 7 && c < 7.7) regard = EXPRESSIONS.clin; else if (c > 14 && c < 16.5) regard = EXPRESSIONS.content; }
+    if (S && (this.immobile || S.fin)) { if (!S.parti) this.scenette = null; else if (GESTES[S.quoi] && !GESTES[S.quoi].souple) S.vite = Math.min(0.8, (S.vite || 0) + dt * 2); else S.fin = (S.fin || 0) + dt; }   // gros plan sur une partie du corps : le geste en cours s'efface et il se remet droit ; au sol ou en l'air, il le finit plus vite (le salto, déjà bref, à sa vitesse)
+    if (S && !S.parti && this.scenette) { S.attend += dt; S.parti = C0.droit || S.attend > 1.4; }
+    if (S?.parti) { S.t += dt * (1 + (S.quoi === 'salto' ? 0 : S.vite || 0)); const x = S.t, G = GESTES[S.quoi];
+      if (G) { const k = lisse(0, 0.5, x) * (1 - lisse(G.duree - 0.5, G.duree, x)); geste = G.pose(Math.min(x, G.duree)); melange = lisse(0, 0.4, x) * (1 - lisse(G.duree - 0.45, G.duree, x)); net = !G.souple; tour = G.tour?.(x) || 0; recul = (G.recul || 0) * k; this.centre = (G.centre || 0) * k; plus = (G.plus || 0) * k; eclats = -plus; if (k > 0.3) regard = regardDe(S.quoi); if (x >= G.duree) { this.scenette = null; this.attente = 5; } }
+      else if (S.quoi === 'transformer') { const c = lisse(0, 0.7, x), e = lisse(2.1, 2.3, x), f = lisse(3.8, 4.7, x); geste = f ? meler(ECLAT, DEBOUT, f) : e ? meler(CHARGE, ECLAT, e) : meler(DEBOUT, CHARGE, c); melange = lisse(0, 0.4, x) * (1 - lisse(4.3, 4.8, x)); tremble = c * (1 - f) * (e ? 0.35 : 1); plus = c * lisse(0.2, 2.1, x) * 0.7 * (1 - f) + e * (1 - f) * 0.6; flash = x > 2.05 ? Math.exp(-2.6 * (x - 2.05)) * 1.5 : 0.25 * lisse(1.2, 2.05, x); regard = EXPRESSIONS[f > 0.5 ? 'content' : 'force']; if (x > 4.8) this.scenette = null; }
+      else { const c = lisse(0, 0.35, x), f = lisse(2.2, 2.7, x); geste = meler(DEBOUT, FIER, c * (1 - f)); melange = lisse(0, 0.3, x) * (1 - lisse(2.4, 2.8, x)); plus = 0.35 * c * (1 - f); flash = 0.5 * Math.exp(-3 * x); regard = EXPRESSIONS.content; if (x > 2.8) this.scenette = null; } }
+    if (S?.fin) { const k = 1 - lisse(0, 0.8, S.fin); melange *= k; tour *= k; recul *= k; plus *= k; eclats *= k; flash *= k; tremble *= k; this.centre = (this.centre || 0) * k; if (k <= 0) { this.scenette = null; this.attente = 5; } }
+    this.effort = geste?.effort || 0; let pose = melange > 0 ? meler(attente, geste, melange) : attente; const souffle = attente.souffle * melange, v = tremble * 0.004;
+    pose = { ...pose, bassin: { ...pose.bassin, pos: pose.bassin.pos.map((p, i) => p + v * Math.sin(t * (61 + i * 13))) }, thorax: { ...pose.thorax, flex: (pose.thorax?.flex || 0) - 1.2 * souffle }, omoplate: { ...pose.omoplate, haut: (pose.omoplate?.haut || 0) + 1.5 * souffle } }; pose = this.souplesse.passer(pose, dt, net ? melange : 0);
+    { const k = 1 - Math.exp(-dt * 13), vise = { ...regard, dx: regard.dx + attente.yeux[0] * (1 - melange), dy: regard.dy + attente.yeux[1] * (1 - melange) }; for (const q in vise) this.yeux[q] = mel(this.yeux[q] ?? vise[q], vise[q], q === 'dx' || q === 'dy' ? Math.min(1, k * 2.2) : k); regard = pose.regard = { ...this.yeux }; }
+    TEMPS.value = u.uTemps.value = t; u.uSouffle.value = attente.air; const s = 2 * attente.air - 1;
+    { const a = tour * Math.PI / 180, c = S?.parti ? this.centre || 0 : 0; this.H.g.rotation.y = a; this.H.g.position.set(-c * Math.sin(a), 0, -c * Math.cos(a)); } const C = calculerPose(pose, [], []); this.H.maj(C, pose); this.suivreCorps(C.P, dt, camera); this.visage?.maj(pose.effort || 0, t, regard);
     const k = Math.min(1.35, R.force * (1 + 0.06 * s) + plus); u.uForce.value = k; u.uLueur.value = 0.10 + 0.55 * k; u.uEclairs.value = Math.min(1, R.eclairs + plus + eclats); u.uPoints.value = Math.min(1, R.points + plus); u.uCrins.value = this.mainCasque ? 0 : Math.min(1.8, R.crins + (R.crins || plus > 0.4 ? plus : 0)); u.uFlash.value = flash; this.lampe.intensity = 1.6 * k + 5 * flash; this.crins.visible = u.uCrins.value > 0.02;
     const E = this.enveloppe, h = E.long + (0.565 + 0.35 * k) * mel(0.4, 1, (E.u.y + 1) / 2), pied = E.bassin.clone().addScaledVector(E.u, E.bas - 0.06).addScaledVector(E.cote, E.c).addScaledVector(E.face, E.n), sens = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(E.cote, E.u, E.face)), milieu = pied.clone().addScaledVector(E.u, h / 2);
     for (const [o, z] of [[this.arriere, -0.22], [this.devant, 0.32]]) { o.position.copy(milieu).addScaledVector(E.face, z); o.quaternion.copy(sens); o.scale.set(2.2 * E.l, h, 1); }

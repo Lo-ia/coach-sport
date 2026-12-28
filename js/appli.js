@@ -39,7 +39,7 @@ function afficher() {
   const plein = ecran === 'faire', change = cle !== affiche, page = plein ? [h('main', { class: 'plein' }, contenu)] : [
     h('header', {}, h('b', { class: 'marqueappli' }, 'Coach sport'), h('button', { class: 'rond', 'aria-label': 'Menu', onclick: () => ouvrirMenu(espace) }, icone('menu'))),
     h('nav', { 'aria-label': 'Menu' }, MENUS[espace].map(([k, n]) => h('a', { href: `#/${espace}/${k}`, class: (k === actif ? 'actif' : '') + (k === 'avatar' && nouveauteAvatar() ? ' neuf' : ''), 'aria-current': k === actif ? 'page' : null }, icone(k), h('span', {}, n)))), h('main', { class: change ? 'entre' : '' }, contenu)];
-  affiche = cle; racine.replaceChildren(...page);
+  affiche = cle; racine.classList.toggle('immersif', !!contenu.classList?.contains('ecran-avatar')); racine.replaceChildren(...page);
   scrollTo(0, defile);
 }
 // Données illisibles à l'ouverture : la personne peut les enregistrer dans un fichier, pour qu'on les répare.
