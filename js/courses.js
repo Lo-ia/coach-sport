@@ -5,7 +5,7 @@ import { Intervals } from './intervals.js';
 import { athlete, cle, courues as rangement, monEspace } from './stockage.js';
 import { aujourdhui, dateValide, lundiDe, plusJours } from './outils.js';
 
-// Une course gardée = { id, d: date, h: heure, m: mètres, s: secondes en mouvement, e: secondes au chrono, fc, ev: séance Intervals liée, t: tours [[mètres, secondes en mouvement, secondes au chrono, 0 si inconnues]] }.
+// Une course gardée = { id, d: date, h: heure, m: mètres, s: secondes en mouvement, e: secondes au chrono, fc, ev: séance Intervals liée, t: tours [[mètres, secondes en mouvement, secondes au chrono, 0 si inconnues]], a: 1 si ces tours viennent d'une lecture d'avant }.
 const entier = (v, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 && n <= max ? n : 0; };
 export function lireActivite(x) {
   const [d, h = ''] = String(x?.start_date_local || '').split('T'), m = entier(x?.distance, 300000), s = entier(x?.moving_time, 172800);
@@ -88,24 +88,24 @@ export const reliee = () => !!compte();
 // Les courses lues ne valent que pour cette personne, ce compte et cette clé : « 0 » désigne quelqu'un d'autre dès que la clé change. Le 2 : à augmenter quand la forme des courses gardées change, pour tout relire.
 const marque = () => { const c = compte(), t = c && [2, monEspace().athlete.id, c, cle.lire()].join('|'); let a = 5381; for (let i = 0; i < t.length; i++) a = ((a * 33) ^ t.charCodeAt(i)) >>> 0; return t && `${c}-${a.toString(36)}`; };
 const garde = () => { const r = rangement.lire(), c = marque(); return c && r?.compte === c && Array.isArray(r.l) ? r : null; };
-export const lues = () => garde()?.l || [], etatLecture = () => ({ vu: garde()?.vu || '', strava: garde()?.strava || 0, souci });
+export const lues = () => garde()?.l || [], etatLecture = () => ({ vu: garde()?.vu || '', strava: garde()?.strava || 0, du: garde()?.du || '9', souci });
 const pareille = (a, b) => ['m', 's', 'e'].every((k) => a[k] === b[k]);
 export async function lireCourues(api, qui, avant, seances, jour = aujourdhui()) {
   const limite = plusJours(lundiDe(jour), -7 * PREMIERE), vu = String(avant?.vu || '').slice(0, 10), repris = dateValide(vu) && vu < jour ? vu : jour, voulu = avant ? plusJours(repris, -ENSUITE) : limite, du = voulu < limite ? limite : voulu;
   const liste = (x) => { if (!Array.isArray(x) || x.some((y) => !y || typeof y !== 'object' || (!y.id && Object.keys(y).length))) throw new Error('Intervals a répondu de façon inattendue : réessaie plus tard.'); return x; }, recues = liste(await api.faites(qui, du, plusJours(jour, 1))), vieilles = new Map((avant?.l || []).map((c) => [c.id, c]));
   const neuves = [...new Map(recues.map(lireActivite).filter(Boolean).map((c) => [c.id, c])).values()], ids = new Set(neuves.map((c) => c.id)), aVoir = new Set(seances.filter(aComparer).map((s) => s.date)), lies = new Set(seances.filter(aComparer).map((s) => String(s.intervals?.id || '')).filter(Boolean));
-  for (const c of neuves) { const v = vieilles.get(c.id); if (v?.t && pareille(v, c) && c.d < plusJours(jour, -2)) c.t = v.t; }   // les tours d'une course récente peuvent encore être corrigés
+  for (const c of neuves) { const v = vieilles.get(c.id); if (v?.t && pareille(v, c) && c.d < plusJours(jour, -ENSUITE)) Object.assign(c, { t: v.t, a: 1 }); }   // les tours d'une course des trois dernières semaines sont toujours relus : ils peuvent être corrigés sans que les totaux changent
   const besoin = neuves.filter((c) => !c.t && c.d >= plusJours(jour, -TOURS_DEPUIS) && (aVoir.has(c.d) || lies.has(c.ev)));
-  for (let i = 0; i < besoin.length; i += LOT) { const l = besoin.slice(i, i + LOT), detail = new Map(liste(await api.detaillees(qui, l.map((c) => c.id))).map((x) => [String(x?.id), x])); for (const c of l) { const v = vieilles.get(c.id), x = detail.get(c.id); if (Array.isArray(x?.icu_intervals)) c.t = lireTours(x); else if (v?.t && pareille(v, c)) c.t = v.t; } }   // détail absent : redemandé la prochaine fois
+  for (let i = 0; i < besoin.length; i += LOT) { const l = besoin.slice(i, i + LOT), detail = new Map(liste(await api.detaillees(qui, l.map((c) => c.id))).map((x) => [String(x?.id), x])); for (const c of l) { const v = vieilles.get(c.id), x = detail.get(c.id); if (Array.isArray(x?.icu_intervals)) c.t = lireTours(x); else if (v?.t && pareille(v, c)) Object.assign(c, { t: v.t, a: 1 }); } }   // détail absent : redemandé la prochaine fois
   const l = [...(avant?.l || []).filter((c) => c.d < du && c.d >= limite && !ids.has(c.id)), ...neuves].sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h));
-  return { l, strava: recues.filter((x) => x && (x.source === 'STRAVA' || !x.type)).length };
+  return { l, du, strava: recues.filter((x) => x && (x.source === 'STRAVA' || !x.type)).length };
 }
 
 let dernier = 0, enCours = null, pour = '', souci = '', dessiner = () => {};
 function lireMaintenant() {
   const qui = compte(), m = marque(), avant = garde(); if (enCours && pour === m) return enCours; pour = m;
   const p = lireCourues(new Intervals(cle.lire()), qui, avant, monEspace().seances).then((r) => {
-    if (marque() !== m || enCours !== p) return false; dernier = Date.now(); const change = souci !== '' || !avant || JSON.stringify(avant.l) !== JSON.stringify(r.l) || avant.strava !== r.strava;   // clé ou personne changée pendant la lecture, ou lecture plus récente : on jette
+    if (marque() !== m || enCours !== p) return false; dernier = Date.now(); const change = souci !== '' || !avant || JSON.stringify(avant.l) !== JSON.stringify(r.l) || avant.strava !== r.strava || new Date(avant.vu).toDateString() !== new Date().toDateString();   // première lecture du jour : le bilan de la semaine peut tomber. Clé ou personne changée pendant la lecture, ou lecture plus récente : on jette
     try { rangement.ecrire({ compte: m, vu: new Date().toISOString(), ...r }); souci = ''; } catch { throw new Error('La mémoire du navigateur est pleine.'); } return { change };
   }).catch((e) => { const dit = e.statut === 403 ? 'Intervals refuse de montrer tes courses avec cette clé.' : e.message; if (marque() === m && enCours === p) { if (!e.reseau) dernier = Date.now(); souci = dit; } throw new Error(dit); }).finally(() => { if (enCours === p) enCours = null; });
   enCours = p; return p;
@@ -117,6 +117,7 @@ export async function relireCourues(demande = false) {
   try { return !!(await lireMaintenant()).change; } catch (e) { console.warn('Courses non lues', e.message); return true; }
 }
 export function demarrerCourues(afficher) {
-  dessiner = afficher; const lire = () => relireCourues().then((change) => { if (change && /^#\/moi\/(jour|seance|progres|avatar)/.test(location.hash) && !document.querySelector('dialog[open]')) dessiner(); });
+  dessiner = afficher; let affiche = aujourdhui(); const montrer = () => { if (/^#\/moi\/(jour|seance|progres|avatar)/.test(location.hash) && !document.querySelector('dialog[open]')) { affiche = aujourdhui(); dessiner(); } };
+  const lire = () => { if (affiche !== aujourdhui()) montrer(); relireCourues().then((change) => { if (change) montrer(); }); };   // appli restée ouverte depuis la veille : la page change de jour, même sans montre
   setTimeout(lire, 2000); addEventListener('online', lire); document.addEventListener('visibilitychange', () => { if (!document.hidden) lire(); });
 }

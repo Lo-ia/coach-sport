@@ -1,4 +1,5 @@
 // Éléments partagés par les deux espaces : fenêtres, messages, fiche d'exercice 3D, bibliothèque, agenda.
+import { apparenceExos } from './ecran-avatar.js';
 import { EXERCICES } from '../3d/exercices.js';
 import { SOURCES } from '../3d/sources.js';
 import { FAMILLES, TYPES, equivalent, exercice } from './muscu.js';
@@ -49,9 +50,9 @@ export function vignette(idExo) {
   v.style.backgroundImage = 'url(vignettes.webp)'; v.style.backgroundPosition = `${((n % COLONNES) / (COLONNES - 1)) * 100}% ${(Math.floor(n / COLONNES) / (Math.ceil(EXERCICES.length / COLONNES) - 1)) * 100}%`; return v;
 }
 export function ouvrirExercice(idExo, choisir) {
-  let vue = null, ouverte = true; const corps = h('div'), f = fenetre(exercice(idExo).nom, corps, { large: true, fermee: () => { ouverte = false; vue?.fermer(); } });
+  let vue = null, ouverte = true, demande = 0; const corps = h('div'), f = fenetre(exercice(idExo).nom, corps, { large: true, fermee: () => { ouverte = false; vue?.fermer(); } });
   async function afficher(i) {
-    const e = exercice(i), autre = equivalent(i), zone = h('div', { class: 'scene' }, h('div', { class: 'attente' }, 'Chargement…')), muscles = h('div'), reglages = h('div', { class: 'reglages3d' });
+    const moi = ++demande, e = exercice(i), autre = equivalent(i), zone = h('div', { class: 'scene' }, h('div', { class: 'attente' }, 'Chargement…')), muscles = h('div'), reglages = h('div', { class: 'reglages3d' });
     // Numéros sur le corps : cachés au départ, un par un en touchant la ligne, ou tous d'un coup avec le bouton.
     const vus = new Set(), lignes = e.attention.map((a, n) => h('button', { 'aria-pressed': 'false', onclick: () => { if (!vus.delete(n)) vus.add(n); numeroter(); } }, a.texte)), tous = h('button', { class: 'pilule', 'aria-pressed': 'false', onclick: () => { const tout = vus.size < lignes.length; vus.clear(); if (tout) lignes.forEach((_, n) => vus.add(n)); numeroter(); } }, 'Numéros');
     const numeroter = () => { vue?.points(vus); lignes.forEach((b, n) => b.setAttribute('aria-pressed', vus.has(n))); const tout = vus.size === lignes.length; tous.classList.toggle('actif', tout); tous.setAttribute('aria-pressed', tout); };
@@ -68,7 +69,8 @@ export function ouvrirExercice(idExo, choisir) {
     try {
       const [{ montrer }, { NIVEAUX, nomMuscle }] = await module3d(); if (!ouverte || !zone.isConnected) return;
       muscles.append(...Object.entries(ROLES).filter(([k]) => e.muscles[k]?.length).map(([k, [nom, niveau]]) => { const c = h('i'); c.style.background = NIVEAUX[niveau].css; return h('p', { class: 'muscle' }, c, h('b', {}, K?.etire && k === 'primaires' ? 'Étirés' : nom), ' : ', e.muscles[k].map(nomMuscle).join(', ')); }));
-      vue = await montrer(zone, i); if (!vue) return; if (!ouverte) { vue.fermer(); return; } zone.querySelector('.attente')?.remove(); numeroter();
+      const v = await montrer(zone, i, apparenceExos()); if (!v) return; if (!ouverte || moi !== demande) { v.fermer(); return; } vue = v;   // un autre exercice demandé entre-temps : cette vue-ci ne remplace pas la nouvelle
+      zone.querySelector('.attente')?.remove(); numeroter();
       let pause = false, lent = false; const jeu = h('button', { class: 'rond', 'aria-label': 'Pause', onclick: () => { pause = !pause; vue.pause(pause); jeu.replaceChildren(icone(pause ? 'lecture' : 'pause')); jeu.setAttribute('aria-label', pause ? 'Lecture' : 'Pause'); } }, icone('pause'));
       reglages.append(tous, jeu, h('button', { class: 'rond', 'aria-label': 'Ralenti', onclick: (x) => { lent = !lent; vue.vitesse(lent ? 0.5 : 1); x.currentTarget.classList.toggle('actif', lent); } }, '½'), h('button', { class: 'rond', 'aria-label': 'Changer d’angle', onclick: () => vue.tourner() }, icone('angle')));
     } catch (x) { console.warn(x); const z = zone.querySelector('.attente'); if (z) z.textContent = 'La 3D n’a pas pu se charger. Vérifie ta connexion, puis rouvre la fiche.'; }

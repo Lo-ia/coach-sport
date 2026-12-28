@@ -65,7 +65,7 @@ export function noteSemaine(seances, allures, courses, lundi, jour = aujourdhui(
   for (const x of runs) if (x.faite && !x.couru) { const i = enPlus.findIndex((c) => Math.abs(c.m / x.m - 1) <= 0.2); if (i >= 0) enPlus.splice(i, 1); }   // notée à la main, et une sortie de même longueur un autre jour : c'est la même
   const plus = somme(enPlus, (c) => c.m), prevus = somme(runs, (x) => x.m), dus = somme(jugees0, (x) => x.m), aLaMain = (q) => somme(q, (x) => (x.faite && !x.couru ? x.m : 0));
   const comptes = plus + aLaMain(jugees0) + somme(jugees0, (x) => (x.couru ? x.m * x.n.part : 0)), faits = plus + aLaMain(runs) + somme(runs, (x) => x.couru?.m || 0);
-  if (prevus) lignes.push({ k: 'km', nom: 'Kilomètres', v: dus ? volume(comptes, dus) : null, trop: comptes > dus, ratio: dus ? comptes / dus : 0, dit: `${distanceTexte(faits).replace(' km', '')} sur ${distanceTexte(prevus)}` });
+  if (prevus) lignes.push({ k: 'km', nom: 'Kilomètres', v: dus ? volume(comptes, dus) : null, trop: comptes > dus, ratio: dus ? comptes / dus : 0, duPlan: dus ? (comptes - plus) / dus : 0, dit: `${distanceTexte(faits).replace(' km', '')} sur ${distanceTexte(prevus)}` });
   ajouter('muscu', 'Muscu');
   const jugees = lignes.filter((x) => x.v !== null), poids = jugees.reduce((t, x) => t + PARTS[x.k], 0), finie = jour > dim || vues.every((x) => x.faite);
   return { note: poids ? arrondi(jugees.reduce((t, x) => t + x.v * PARTS[x.k], 0) / poids) : null, lignes, vues, finie, enPlus: vraimentEnPlus, reste: vues.filter((x) => !x.due), faible: jugees.filter((x) => x.v < 0.8).sort((a, b) => (1 - b.v) * PARTS[b.k] - (1 - a.v) * PARTS[a.k])[0] || null };

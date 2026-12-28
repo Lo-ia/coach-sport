@@ -30,6 +30,14 @@ export function alluresDepuis(m, sec) {
 export const kmh = (allure) => (3600 / allure).toFixed(1).replace('.', ',');
 export const vmaTexte = (allures) => (allures?.V ? `${kmh(allures.V)} km/h` : '');
 // Un test valable, ou une erreur en clair. En dehors de ces bornes le modèle ne veut plus rien dire.
+// Trente tests gardés au plus, dont le dernier et tous ceux qui ont été un record : sans eux, un chrono moins bon passerait un jour pour un record.
+export function garderTests(l) {
+  if (l.length <= 30) return l; const V = (x) => { try { return alluresDepuis(x.m, x.s).V || Infinity; } catch { return Infinity; } }, garde = new Set(); let haut = Infinity;
+  for (const x of l) { const v = V(x); if (v < haut) { haut = v; garde.add(x); } } const records = [...garde].slice(-30), dernier = l.at(-1); if (!records.includes(dernier)) { if (records.length > 29) records.shift(); records.push(dernier); } garde.clear(); for (const x of records) garde.add(x);
+  for (const x of [...l].reverse()) if (garde.size < 30) garde.add(x); return l.filter((x) => garde.has(x));
+}
+// Deux historiques du même athlète : tous les tests, une seule fois, dans l'ordre.
+export const unirTests = (a, b) => garderTests([...new Map([...(a || []), ...b].map((x) => [JSON.stringify([x.m, x.s, x.le]), x])).values()].sort((x, y) => x.le.localeCompare(y.le)));
 export function verifierTest(m, s) {
   if (!m || m < 800 || m > 42195) throw new Error('Distance attendue entre 800 m et 42 km.');
   if (!s || s < 180 || s > 18000) throw new Error('Temps attendu entre 3 minutes et 5 heures.');

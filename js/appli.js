@@ -10,16 +10,18 @@ import { ecranProgres } from './progres.js';
 import { demarrerRelais } from './relais.js';
 import { demarrerSynchro } from './synchro.js';
 import { demarrerSuivi } from './suivi.js';
-import { alerte, bloque, charger, debloquer, donneesAbimees, etat, sauver, surChangement } from './stockage.js';
+import { alerte, bloque, charger, debloquer, donneesAbimees, etat, monEspace, sauver, surChangement } from './stockage.js';
 import { aujourdhui, h } from './outils.js';
 
-const MENUS = { coach: [['agenda', 'Agenda'], ['athletes', 'Athlètes'], ['exercices', 'Exercices'], ['reglages', 'Réglages']], moi: [['jour', 'Séances'], ['agenda', 'Agenda'], ['avatar', 'Avatar'], ['progres', 'Progrès'], ['exercices', 'Exercices']] };
+const MENUS = { coach: [['agenda', 'Agenda'], ['athletes', 'Athlètes'], ['exercices', 'Exercices'], ['reglages', 'Réglages']], moi: [['avatar', 'Avatar'], ['jour', 'Séances'], ['agenda', 'Agenda'], ['progres', 'Progrès'], ['exercices', 'Exercices']] };
 const ECRANS = {
   coach: { agenda: () => coach.ecranAgenda(afficher), athletes: coach.ecranAthletes, athlete: (i) => coach.ecranAthlete(i, afficher), exercices: () => coach.ecranBibliotheque(afficher), reglages: () => coach.ecranReglages(afficher), seance: (i) => coach.ecranSeance(i, afficher) },
   moi: { jour: () => moi.ecranJour(afficher), agenda: () => moi.ecranAgenda(afficher), avatar: ecranAvatar, progres: () => ecranProgres(afficher), exercices: moi.ecranExercices, seance: (i) => moi.ecranSeance(i, afficher), faire: (i) => moi.ecranFaire(i, afficher), modifier: moi.ecranModifier },
 };
 const racine = document.getElementById('appli');
-const choisirEspace = essayer((e) => { etat.espace = e; sauver(); location.hash = e === 'coach' ? '/coach/agenda' : '/moi/jour'; });
+// Page d'accueil : l'avatar, dès qu'il y a un plan ; les séances sinon.
+const accueil = () => (etat.espace === 'coach' ? 'coach/agenda' : monEspace().athlete && monEspace().seances.length ? 'moi/avatar' : 'moi/jour');
+const choisirEspace = essayer((e) => { etat.espace = e; sauver(); location.hash = '/' + accueil(); });
 const bienvenue = () => h('main', { class: 'choix' }, h('h1', {}, 'Coach sport'), h('div', { class: 'grands' }, h('button', { onclick: () => choisirEspace('coach') }, 'Entraîner', h('small', {}, 'Je prépare des séances')), h('button', { onclick: () => choisirEspace('athlete') }, 'M’entraîner', h('small', {}, 'Je suis mes séances'))));
 
 // Menu « … » : changer d'espace, et les actions rares.
@@ -30,7 +32,7 @@ let dernier = '', affiche = '';
 function afficher() {
   const [, espace, nomEcran, i] = location.hash.replace(/^#/, '').split('/');
   if (espace === 'recevoir') { const code = location.hash; history.replaceState(null, '', '#/' + (etat.espace === 'coach' ? 'coach/agenda' : 'moi/jour')); afficher(); essayer(() => moi.recevoir(code, afficher))(); return; }
-  if (!MENUS[espace]) { if (etat.espace) location.replace('#/' + (etat.espace === 'coach' ? 'coach/agenda' : 'moi/jour')); else racine.replaceChildren(bienvenue()); return; }
+  if (!MENUS[espace]) { if (etat.espace) location.replace('#/' + accueil()); else racine.replaceChildren(bienvenue()); return; }
   const ecran = Object.hasOwn(ECRANS[espace], nomEcran || '') ? nomEcran : MENUS[espace][0][0], actif = { seance: espace === 'coach' ? 'agenda' : 'jour', athlete: 'athletes', faire: 'jour', modifier: 'jour' }[ecran] || ecran, cle = `${espace}/${ecran}/${i || ''}`, defile = cle === dernier ? scrollY : 0;
   if (cle !== dernier || ecran === 'avatar') quitterAvatar(); if (cle !== dernier) { moi.quitterEcran(); document.querySelectorAll('dialog[open]').forEach((d) => d.close()); } dernier = cle;
   let contenu; try { contenu = ECRANS[espace][ecran](i); } catch (e) { console.error(e); contenu = h('p', { class: 'vide' }, `Cet écran n’a pas pu s’afficher : ${e.message}`); }

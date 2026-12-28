@@ -1,5 +1,5 @@
 // Vérification d'une séance venue de l'extérieur (lien reçu, réponse d'une IA, sauvegarde) : on ne garde que ce qui est attendu, avec des bornes.
-import { ZONES, lireChrono, replier, verifierTest } from './course.js';
+import { ZONES, garderTests, lireChrono, replier, verifierTest } from './course.js';
 import { exercice } from './muscu.js';
 import { dateValide, heureValide, id } from './outils.js';
 
@@ -53,6 +53,6 @@ export function verifierAllures(a) {
 }
 // Tests de l'athlète, du plus ancien au dernier. Les fiches d'avant la VMA n'avaient qu'un temps sur 5 km.
 export function verifierTests(l, chrono5 = '') {
-  const o = (Array.isArray(l) ? l : []).slice(-30).flatMap((t) => { try { return [{ ...verifierTest(Number(t?.m), Number(t?.s)), le: dateValide(t?.le) ? t.le : '' }]; } catch { return []; } }); if (o.length || !chrono5) return o;
+  const o = garderTests((Array.isArray(l) ? l : []).slice(-500).flatMap((t) => { try { return [{ ...verifierTest(Number(t?.m), Number(t?.s)), le: dateValide(t?.le) ? t.le : '' }]; } catch { return []; } })); if (o.length || !chrono5) return o;
   try { return [{ ...verifierTest(5000, lireChrono(String(chrono5))), le: '' }]; } catch { return []; }
 }

@@ -1,4 +1,5 @@
 // Séance de muscu guidée, une série à la fois : mouvement en 3D, une consigne, charge et répétitions, puis repos et exercice suivant.
+import { apparenceExos } from './ecran-avatar.js';
 import { module3d, essayer } from './commun.js';
 import { icone } from './icones.js';
 import { blocsVus, chargeKg, cleExo, derniereFois, exercice, nomExo, ordreSeries, tenu } from './muscu.js';
@@ -38,7 +39,7 @@ export function ecranGuide(s, seances, { quitter, terminer }) {
     exo3d = e.x.exo; G.vue?.fermer(); G.vue = null; const attente = scene.querySelector('.attente') || scene.appendChild(h('div', { class: 'attente' }));
     if (!exercice(e.x.exo)) { attente.textContent = 'Pas de démonstration pour cet exercice.'; return; }
     attente.textContent = 'Chargement…';
-    try { const [{ montrer }] = await module3d(); if (!G.vivant || exo3d !== e.x.exo) return; const v = await montrer(scene, e.x.exo); if (!v) return; if (!G.vivant || exo3d !== e.x.exo) { v.fermer(); return; } G.vue = v; numeroter(); attente.remove(); } catch (x) { console.warn(x); attente.textContent = 'La 3D n’a pas pu se charger. La séance continue sans elle.'; }
+    try { const [{ montrer }] = await module3d(); if (!G.vivant || exo3d !== e.x.exo) return; const v = await montrer(scene, e.x.exo, apparenceExos()); if (!v) return; if (!G.vivant || exo3d !== e.x.exo) { v.fermer(); return; } G.vue = v; numeroter(); attente.remove(); } catch (x) { console.warn(x); attente.textContent = 'La 3D n’a pas pu se charger. La séance continue sans elle.'; }
   }
   // Consigne écrite par le coach d'abord ; en kiné, elle laisse la place aux points du mouvement dès la deuxième série.
   function entete(e) {

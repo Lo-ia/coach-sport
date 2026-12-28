@@ -1,5 +1,5 @@
 // Espace athlète : une journée à la fois. L'essentiel d'abord, le détail quand on touche.
-import { allureTexte, distanceTexte, essentiel, geler, mesureTexte, nomSeance, nommer } from './course.js';
+import { allureTexte, distanceTexte, essentiel, geler, mesureTexte, nomSeance, nommer, unirTests } from './course.js';
 import { blocsVus, equivalent, exercice, familleDe, nomExo, recaler, unirRetours } from './muscu.js';
 import { bilanNote, retourPlusRecent } from './seances.js';
 import { EFFORTS, agenda, agendaVue, bibliotheque, cleCourse, confirmer, derouleCourse, essayer, fenetre, fenetrePartage, graphique, message, ouvrirExercice, telecharger, vignette } from './commun.js';
@@ -12,6 +12,7 @@ import { carteNote, noteSeance, noteTexte } from './notes.js';
 import { resultatAttendu } from './seances-course.js';
 import { changerAllures, dernierTest, fenetreVma } from './vma.js';
 import { ecranGuide, quitterGuide } from './guide.js';
+import { viser } from './avatar.js';
 import { gainTexte, releve } from './ecran-avatar.js';
 import { icone } from './icones.js';
 import { fusionner, lien, lireLien, paquetRetour } from './partage.js';
@@ -70,7 +71,8 @@ async function recevoirProgramme(p, combien, rafraichir, cle) {
   const C = etat.coach, autre = C.athletes.find((a) => a.moi), a = C.athletes.find((x) => x.id === p.athlete.id) || autre;
   if (!(await confirmer(cle ? 'Suivre ce plan ?' : 'Ajouter ce programme ?', `${combien}, du ${jourTexte(p.du)} au ${jourTexte(p.au)}. ${cle ? 'Ensuite, il se mettra à jour tout seul. ' : ''}${a ? 'Tes séances prévues sur cette période sont remplacées ; celles déjà notées sont gardées.' : 'Tu pourras tout modifier dans l’espace coach.'}${etat.moi.seances.length ? ' Les séances reçues d’un autre coach ne s’afficheront plus.' : ''}`, cle ? 'Suivre' : 'Ajouter'))) return false;
   const cible = a || { id: p.athlete.id || id(), notes: '', intervals: '' }; const recente = a && (dernierTest(a)?.le || '') > (p.tests.at(-1)?.le || '');   // un test noté ici après la création du lien : il garde la main
-  Object.assign(cible, { nom: p.athlete.prenom || cible.nom || 'Moi', objectif: p.objectif, moi: true }); if (!recente) { cible.tests = p.tests; if (a) changerAllures(a, p.allures); else cible.allures = p.allures; }
+  if (p.objectif && (cible.objectif || '') !== p.objectif) etat.avatar = viser(etat.avatar, cible.id, p.objectif, aujourdhui(), p.maj);
+  Object.assign(cible, { nom: p.athlete.prenom || cible.nom || 'Moi', objectif: p.objectif, moi: true }); cible.tests = unirTests(a?.tests, p.tests); if (!recente) { if (a) changerAllures(a, p.allures); else cible.allures = p.allures; }
   if (!a) C.athletes.push(cible); C.athletes.forEach((x) => { if (x !== cible) x.moi = false; });
   C.seances = [...C.seances.filter((s) => s.athlete !== cible.id), ...fusionner(C.seances.filter((s) => s.athlete === cible.id), p).map((s) => ({ ...s, athlete: cible.id }))];
   if (cle) { cible.plan = reperes(p); planSuivi.ecrire({ cle, athlete: cible.id, vu: new Date().toISOString() }); } else if (cible.plan) cible.plan = { ...reperes(p), maj: cible.plan.maj };

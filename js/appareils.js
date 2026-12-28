@@ -50,9 +50,9 @@ export const rattraper = () => noter(aNoter.lire() || { relecture: true });
 // ---------- Mise en commun de deux jeux de fiches { clé: { d: date, v: contenu ou null si retiré, f } } ----------
 export function fusionnerFiches(ici, la) {
   const tout = {}, faite = (x) => !!x?.v?.fait, vif = (x) => !!x && x.v !== null, plus = (d, e) => ((d || '') > (e || '') ? d : e);
-  // Fiche retrouvée dans une sauvegarde : elle revient si l'autre l'avait retirée, mais ne remplace jamais une version encore là, même si elle dit la séance faite.
+  // Fiche retrouvée dans une sauvegarde : elle revient si l'autre l'avait retirée, mais ne remplace jamais une version encore là, même si elle dit la séance faite. Un avatar retrouvé, lui, se réunit toujours à l'autre.
   const origine = ici, ancienne = (k) => origine[k]?.d === '!';
-  ici = Object.fromEntries(Object.entries(ici).filter(([k]) => !ancienne(k) || !vif(la[k])).map(([k, x]) => [k, x.d === '!' ? { ...x, d: la[k] ? la[k].d + '+' : '0|' } : x]));
+  ici = Object.fromEntries(Object.entries(ici).filter(([k]) => !ancienne(k) || !vif(la[k]) || k.startsWith('x:')).map(([k, x]) => [k, x.d === '!' ? { ...x, d: vif(la[k]) ? '0|' : la[k] ? la[k].d + '+' : '0|' } : x]));
   for (const k of new Set([...Object.keys(ici), ...Object.keys(la)])) {
     const a = ici[k], b = la[k]; if (!a || !b) { tout[k] = a || b; continue; }
     if (k[0] === 'r' && faite(a) !== faite(b)) { const [oui, non] = faite(a) ? [a, b] : [b, a]; tout[k] = non.f === 'defait' && non.d > oui.d ? non : oui; } else tout[k] = a.d > b.d ? a : b;
@@ -73,7 +73,7 @@ export function fusionnerFiches(ici, la) {
     if (canon(v) !== canon(tout[k].v)) tout[k] = { ...tout[k], d: plus(a?.d, b?.d) + '+', v };
   }
   // Avatar : le plus récent donne les valeurs, et rien de ce que l'autre avait gagné ou ouvert ne se perd.
-  for (const k of Object.keys(tout)) if (k.startsWith('x:') && vif(tout[k]) && vif(ici[k]) && vif(la[k])) { const [vieux, neuf] = ici[k].d > la[k].d ? [la[k], ici[k]] : [ici[k], la[k]], v = verifierCarnet(unirCarnets(verifierCarnet(vieux.v), verifierCarnet(neuf.v))); tout[k] = canon(v) === canon(neuf.v) ? neuf : { d: neuf.d + '+', v }; }
+  for (const k of Object.keys(tout)) if (k.startsWith('x:') && vif(tout[k]) && vif(ici[k]) && vif(la[k])) { const [vieux, neuf] = ici[k].d > la[k].d ? [la[k], ici[k]] : [ici[k], la[k]], sien = (x) => { const c = verifierCarnet(x.v); return c?.de === k.slice(2) ? c : null; }, v = verifierCarnet(unirCarnets(sien(vieux), sien(neuf))); if (v) tout[k] = canon(v) === canon(neuf.v) ? neuf : { d: neuf.d + '+', v }; }
   return tout;
 }
 // Même plan suivi, mais athlète créé séparément sur chaque appareil : on garde un seul identifiant.

@@ -1,7 +1,8 @@
 // Plan suivi à distance : le plan d'une personne est déposé CHIFFRÉ à côté de l'appli, et relu à chaque ouverture.
 // La clé n'est que dans le lien personnel (après « # », jamais envoyée) puis dans ce navigateur : sans elle, le fichier public est illisible.
+import { viser } from './avatar.js';
 import { message } from './commun.js';
-import { degeler } from './course.js';
+import { degeler, unirTests } from './course.js';
 import { brouillon } from './editeur.js';
 import { coder, decoder, verifierPaquet, versOctets, versTexte } from './partage.js';
 import { commencee, verifierSeance } from './seances.js';
@@ -50,11 +51,11 @@ export function fusionnerPlan(anciennes, p, base, jour) {
 }
 export function appliquer(a, p, jour = aujourdhui()) {
   const r = reperes(p), { base } = a.plan; let allures = false;
-  if (r.allures !== a.plan.allures && (dernierTest(a)?.le || '') <= (p.tests.at(-1)?.le || '')) {   // un test noté ici, plus récent que le plan, garde la main
-    const vus = new Set(p.tests.map((t) => JSON.stringify([t.m, t.s, t.le]))); a.tests = [...(a.tests || []).filter((t) => !vus.has(JSON.stringify([t.m, t.s, t.le]))), ...p.tests].sort((x, y) => x.le.localeCompare(y.le)).slice(-30);
+  const garde = (dernierTest(a)?.le || '') > (p.tests.at(-1)?.le || ''); a.tests = unirTests(a.tests, p.tests);   // les anciens records du plan comptent dans tous les cas, même si les allures ne bougent pas
+  if (r.allures !== a.plan.allures && !garde) {   // un test noté ici, plus récent que le plan, garde la main
     changerAllures(a, p.allures, etat.coach.seances, jour); allures = true;
   }
-  if (r.objectif !== a.plan.objectif) a.objectif = p.objectif;
+  if (r.objectif !== a.plan.objectif) { if ((a.objectif || '') !== p.objectif) etat.avatar = viser(etat.avatar, a.id, p.objectif, jour, p.maj); a.objectif = p.objectif; }
   const { bilan, seances } = fusionnerPlan(etat.coach.seances.filter((s) => s.athlete === a.id), p, base, jour);
   etat.coach.seances = [...etat.coach.seances.filter((s) => s.athlete !== a.id), ...seances.map((s) => ({ ...s, athlete: a.id }))]; a.plan = r; return { ...bilan, allures };
 }
