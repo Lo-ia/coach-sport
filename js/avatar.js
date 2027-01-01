@@ -3,7 +3,7 @@
 import { alluresDepuis } from './course.js';
 import { lireObjectif, noteSeance, noteSemaine } from './notes.js';
 import { testTexte } from './vma.js';
-import { familleDe } from './muscu.js';
+import { blocsVus, cleExo, familleDe } from './muscu.js';
 import { charges } from './progres.js';
 import { resultatAttendu } from './seances-course.js';
 import { carnetVide, enchainer, plusTard, rareteDe, SEMAINE, texte as t } from './carnet.js';
@@ -12,7 +12,7 @@ import { quetes, toutes } from './quetes.js';
 import { aujourdhui, dateValide, jourTexte, lireDate, lundiDe, plusJours } from './outils.js';
 
 export const GAINS = { seance: 100, faite: 70, kine: 40, douleur: 50, resultat: 150, semaineForte: SEMAINE.forte, semaine: SEMAINE.bonne, trop: SEMAINE.trop, plancher: -60 };
-const BONNE = 80, PAR_CARTE = 4, PAR_RARE = 2, TROP = 1.2, TROP_SEMAINE = 1.3, TROP_SERIES = 1.5, PREPARATION = 8, FORCE = 5, LONGUE = 26, ATTENTE = 7, SANS_MONTRE = 21, ABUS = 50;   // une carte toutes les 4 séances bien faites, une rare toutes les 2 semaines à 8 ou plus ; au-delà de 120 % du prévu, l'excès coûte
+const BONNE = 80, PAR_CARTE = 4, PAR_RARE = 2, TROP = 1.2, TROP_SEMAINE = 1.3, TROP_SERIES = 1.5, PREPARATION = 8, FORCE = 5, LONGUE = 26, ATTENTE = 7, SANS_MONTRE = 21, ABUS = 50, CONFIRME = 0.5;   // une carte toutes les 4 séances bien faites, une rare toutes les 2 semaines à 8 ou plus ; au-delà de 120 % du prévu, l'excès coûte
 export const FORMES = [[1, 'Éveil'], [5, 'Étincelle'], [10, 'Braise'], [20, 'Foudre'], [35, 'Tempête'], [50, 'Nova']].map(([n, nom], i) => ({ i, n, nom }));
 
 // ---------- Niveaux ----------
@@ -28,6 +28,9 @@ export function gainSeance({ s, n, faite }) {
   const trop = excesDe(n), base = s.sport === 'course' && resultatAttendu(s) ? GAINS.resultat : n?.valeur == null ? GAINS.faite : GAINS.seance * n.valeur;
   return Math.max(GAINS.plancher, Math.round(base - trop));
 }
+// Une séance ne rapporte que validée : à la main par la personne, ou par une course retrouvée chez Intervals qui en fait au moins la moitié (usage). Un petit tour le même jour ne valide rien ; notée à la main, la séance compte avec sa course, même courte.
+export const confirmee = (s, f) => !!f?.[1] && (!!s.retour?.fait || f[3] >= CONFIRME);
+const aLaMain = (seances) => seances.filter((s) => s.retour?.fait);
 const genre = (s) => (s.sport === 'course' ? 'j' : familleDe(s) === 'kine' ? 'k' : 'h');
 
 // Refait les comptes. D'abord noter ce que la montre montre aujourd'hui, puis tout recalculer d'après le plan et ces observations : deux appareils qui ont la même chose sous les yeux arrivent au même résultat, quel que soit leur passé.
@@ -50,12 +53,17 @@ export function tenirCarnet(E, avant, jour = aujourdhui()) {
     }
     // Le bilan tombe le lundi : jusque-là, un excès peut encore tout changer. Il attend d'avoir lu la montre après la fin de la semaine, sauf si tout est noté à la main depuis assez longtemps, si la montre n'est plus reliée depuis trois semaines, ou si la semaine est trop vieille pour être encore lue.
     if (!finie || attend || (lie && plusJours(lundi, 6) >= (E.depuis || '') && !luApres(lundi, suivant) && (plusJours(lundi, 6) > patient || (S.vues.some((x) => x.s.sport === 'course' && !x.faite) && (E.reliee || plusJours(lundi, 6) > plusJours(jour, -SANS_MONTRE)))))) continue;
-    semaine(lundi, S.note, (S.lignes.find((x) => x.k === 'km')?.ratio || 0) > TROP_SEMAINE ? 2 : S.vues.some((x) => x.faite && !x.n?.douleur && excesDe(x.n) >= ABUS) ? 1 : 0);
+    // Une sortie hors du plan peut coûter (trop de kilomètres), jamais remplacer une séance prévue : le bilan garde la note la plus basse, avec ou sans elle.
+    const seule = S.enPlus.length ? noteSemaine(E.seances, E.allures, null, lundi, jour, { ...memoire, enPlus: () => [] })?.note ?? null : S.note;
+    semaine(lundi, S.note === null || seule === null ? seule : Math.min(S.note, seule), (S.lignes.find((x) => x.k === 'km')?.ratio || 0) > TROP_SEMAINE ? 2 : S.vues.some((x) => x.faite && !x.n?.douleur && excesDe(x.n) >= ABUS) ? 1 : 0);
   }
   function semaine(l, note, q) { const w = K.w[l]; if (!w || w[1] !== note || (w[4] || 0) !== q) K.w[l] = [0, note, 0, (w?.[3] || 0) + 1, q]; }
   for (const s of E.seances) if (!vues.has(s.id) && K.c[s.id]) poser(K.c, s.id, [0, genre(s), lundiDe(s.date)]);   // remise à plus tard
   K.w = enchainer(K.w); for (const o of ['c', 'f', 'p']) K[o] = Object.fromEntries(Object.keys(K[o]).sort().map((k) => [k, K[o][k]]));
-  for (const e of charges(E.seances, true)) { const p = e.l[0], k = refDe(e), la = K.b[k]; if (p?.v > 0 && (!la || p.d <= la[0])) K.b[k] = [p.d, p.v]; }
+  { // Charge de départ notée autrefois d'après une séance encore au plan mais jamais validée : oubliée.
+    const bons = new Set(charges(aLaMain(E.seances), true).flatMap((e) => e.l.map((p) => `${refDe(e)}§${p.d}`))), libres = E.seances.filter((s) => s.sport === 'muscu' && !s.retour?.fait);   // même si ses séries ont été effacées depuis
+    for (const k of Object.keys(K.b)) if (!bons.has(`${k}§${K.b[k][0]}`) && libres.some((s) => s.date === K.b[k][0] && blocsVus(s).some((b) => (b.exos || []).some((x) => k.startsWith(`${cleExo(x)}|`))))) delete K.b[k]; }
+  for (const e of charges(aLaMain(E.seances), true)) { const p = e.l[0], k = refDe(e), la = K.b[k]; if (p?.v > 0 && (!la || p.d <= la[0])) K.b[k] = [p.d, p.v]; }
   { const but = butDe(E.objectif); if (K.v[0] !== but) K.v = change(K.v, but, avant?.de === E.id ? jour : debut); }   // un objectif choisi, ou repris, aujourd'hui ne récompense pas un ancien chrono
   for (const [cle, texte] of recompenses(E, K, memoire, jour)) { const neuve = K.o[cle] === undefined; K.o[cle] ??= ''; if (texte && (neuve || !K.o[cle])) K.g[cle] = texte; }
   for (const k of Object.keys(K.o)) if (k.startsWith('q:') && !K.o[k] && quetes(E, memoire, k.slice(2), jour).some((q) => q.id === 'dose' && q.etat === 'ratee')) delete K.o[k];   // une sortie arrivée après coup dépasse la dose : la carte pas encore retournée repart. Les autres quêtes peuvent changer si la semaine d'avant est corrigée : elles ne reprennent rien
@@ -65,7 +73,8 @@ export function tenirCarnet(E, avant, jour = aujourdhui()) {
 export function souvenirs(K, connues, doublon) {
   // Une même course ne paie qu'une fois, même si la séance a été retirée puis refaite : pour la séance encore au plan, puis pour la dernière lue.
   const prises = new Set(), courues = new Set(), auPlan = new Set(); for (const k of Object.keys(K.f).filter((k) => K.f[k][1]).sort((a, b) => connues.has(b) - connues.has(a) || (K.f[a][0] < K.f[b][0] ? 1 : K.f[a][0] > K.f[b][0] ? -1 : a < b ? -1 : 1))) {
-    const ids = K.f[k][1].split(','); if (connues.has(k)) ids.forEach((x) => auPlan.add(x)); if (!ids.some((x) => prises.has(x))) { courues.add(k); ids.forEach((x) => prises.add(x)); } else if (!connues.has(k) && K.c[k]?.[0]) doublon?.(k);
+    const ids = K.f[k][1].split(','); if (connues.has(k)) ids.forEach((x) => auPlan.add(x)); if (connues.has(k) ? !confirmee(connues.get(k), K.f[k]) : !K.c[k]?.[0]) continue;   // ne rapporte rien : elle ne prend pas la course à une autre
+    if (!ids.some((x) => prises.has(x))) { courues.add(k); ids.forEach((x) => prises.add(x)); } else if (!connues.has(k) && K.c[k]?.[0]) doublon?.(k);
   }
   const memoire = { couru: (s) => (courues.has(s.id) ? { m: 0 } : null), n: (s) => { const f = K.f[s.id]; return { valeur: f[2], part: f[3], volume: f[4] }; }, enPlus: (l) => (K.p[l] || []).slice(1).filter(([, , x]) => !x || !auPlan.has(x)).map(([, m]) => m) };
   return { memoire, courues };
@@ -122,7 +131,7 @@ export function recompenses(E, K, memoire = souvenirs(K, new Map(E.seances.map((
   for (let k = 1; k <= Math.floor(bonnes / PAR_CARTE); k++) l.push([`s:${k}`]);
   let fortes = 0, mois = 0; for (const d of semaines) { const [e, n, s, , q] = K.w[d]; if (e > 0 && n >= 8 && !q && ++fortes % PAR_RARE === 0) l.push([`w:${fortes / PAR_RARE}`]); if (e > 0 && s && s % 4 === 0) l.push([`m:${++mois}`]); if (e > 0 && s && s % LONGUE === 0) l.push([`u:serie${s}`, `${s} semaines solides d’affilée`]); }
   for (const d of semaines) if (d >= QUETES_DEPUIS && toutes(quetes(E, memoire, d, jour))) l.push([`q:${d}`]);
-  for (const e of charges(E.seances, true)) { const depart = K.b[refDe(e)]?.[1] ?? e.l[0]?.v, mieux = Math.max(...e.l.map((p) => p.v)); if (depart > 0) for (let p = 1; p <= Math.min(10, Math.floor((mieux / depart - 1) * 10 + 1e-9)); p++) l.push([`c:${t(e.exo, 60)}:${p}`, `${e.nom} : +${p * 10} % depuis le début`]); if (depart > 0 && mieux / depart >= 1 + FORCE / 10 - 1e-9) l.push([`f:${t(e.exo, 60)}`, `${e.nom} : +${FORCE * 10} % depuis le début`]); }
+  for (const e of charges(aLaMain(E.seances), true)) { const depart = K.b[refDe(e)]?.[1] ?? e.l[0]?.v, mieux = Math.max(...e.l.map((p) => p.v)); if (depart > 0) for (let p = 1; p <= Math.min(10, Math.floor((mieux / depart - 1) * 10 + 1e-9)); p++) l.push([`c:${t(e.exo, 60)}:${p}`, `${e.nom} : +${p * 10} % depuis le début`]); if (depart > 0 && mieux / depart >= 1 + FORCE / 10 - 1e-9) l.push([`f:${t(e.exo, 60)}`, `${e.nom} : +${FORCE * 10} % depuis le début`]); }
   // Une seule carte par chrono : corriger une semaine ou l'objectif après coup n'en donne pas une deuxième.
   let record = 0; const deja = (k) => K.o[k] !== undefined, premier = Object.keys(K.o).find((k) => k.startsWith('t0:')), payes = new Set(), avant = (d) => Object.keys(K.o).some((k) => /^[tl]:/.test(k) && k.split(':')[1] <= d), but = lireObjectif(E.objectif), debut = K.v[0] && K.v[0] === butDe(E.objectif) ? K.v[1] : E.seances.map((s) => s.date).sort()[0] || '9';
   for (const x of [...(E.tests || [])].filter((q) => dateValide(q.le)).sort((a, b) => a.le.localeCompare(b.le))) {

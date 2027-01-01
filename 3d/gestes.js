@@ -1,5 +1,6 @@
 // Les animations de l'avatar : chaque geste part de la position debout et y revient. Choix de dessin, pas des consignes d'exercice.
 // pose(t) rend une pose pour mouvement.js ; tour : le corps entier pivote sur place (degrés) ; plus : force ajoutée à l'aura ; recul : la caméra s'écarte d'autant ; centre : milieu du corps, ramené au milieu du décor.
+import { HUMAINS } from './humains.js';
 import { EXPRESSIONS } from './regards.js';
 
 export const lisse = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mel = (a, b, k) => a + (b - a) * k;
@@ -20,6 +21,23 @@ const avec = (...l) => Object.assign({}, DEBOUT, ...l);
 // Suite de positions : [instant, pose]. Chaque passage est adouci ; « vif » le rend plus sec.
 const suite = (l) => (t) => { let i = 0; while (i < l.length - 2 && t >= l[i + 1][0]) i++; const [a, p] = l[i], [b, q, vif] = l[i + 1]; return meler(p, q, vif ? lisse(a, mel(a, b, vif), t) : lisse(a, b, t)); };
 
+// ---------- Mouvements humains enregistrés (humains.js) ----------
+// Pose du mouvement « nom » à l'instant t. En boucle, il recommence sans couture ; sinon il s'arrête sur sa dernière image. Entre deux images, une courbe lisse.
+const TAMPON = new Array(56);
+export function humain(nom, t, effort = 0.4) {
+  const { d, b, v } = HUMAINS[nom], n = b ? v.length : v.length - 1, x = b ? (((t / d) % 1) + 1) % 1 * n : Math.min(n, Math.max(0, (t / d) * n)), i = Math.min(Math.floor(x), b ? n - 1 : Math.max(0, n - 1)), u = x - i, de = (k) => v[b ? (k + n) % n : Math.min(n, Math.max(0, k))], [A, B, C, D] = [de(i - 1), de(i), de(i + 1), de(i + 2)], l = TAMPON;
+  for (let k = 0; k < 56; k++) { let [p, q, r, s] = [A[k], B[k], C[k], D[k]]; if (ANGLE[k]) { p = pres(p, q); r = pres(r, q); s = pres(s, r); } l[k] = (q + 0.5 * u * (r - p + u * (2 * p - 5 * q + 4 * r - s + u * (3 * (q - r) + s - p)))) / (DIXIEMES[k] ? 10 : 1000); }
+  const v3 = (k) => [l[k], l[k + 1], l[k + 2]], dos = (k) => ({ flex: l[k], rot: l[k + 1], incl: l[k + 2] });
+  const mains = (k) => { const c = Math.min(1, Math.max(0, l[k] / 165)); return c < 0.45 ? { libre: 1 - c / 0.45, repos: c / 0.45 } : { repos: 1 - (c - 0.45) / 0.55, barre: (c - 0.45) / 0.55 }; };
+  const o = { effort, bassin: { pos: v3(0), tangage: l[3], lacet: l[4], roulis: l[5] }, lombaire: dos(6), thorax: dos(9), tete: dos(12), omoplate: { avant: l[15], haut_g: l[16], haut_d: l[17] } };
+  ['g', 'd'].forEach((c, j) => { const m = 18 + 10 * j, p = 38 + 9 * j; o['bras_' + c] = { vers: v3(m), pole: v3(m + 3), paume: v3(m + 6), main: mains(m + 9) }; o['jambe_' + c] = { cible: v3(p), pole: v3(p + 3) }; o['pied_' + c] = { lacet: l[p + 6], talon: l[p + 7], orteils: l[p + 8] }; }); return o;
+}
+const ANGLE = Array.from({ length: 56 }, (_, k) => (k > 2 && k < 18) || (k > 43 && k < 47) || k > 52), DIXIEMES = ANGLE.map((a, k) => a || k === 27 || k === 37), pres = (x, y) => x - 3600 * Math.round((x - y) / 3600);
+// Après un tour complet, les angles repartent de zéro : sinon le corps se déroulerait à l'envers pour se remettre droit.
+const unTour = (p, fini) => { if (fini) for (const [o, k] of [[p.bassin, 'tangage'], [p.bassin, 'lacet'], [p.bassin, 'roulis'], [p.pied_g, 'talon'], [p.pied_d, 'talon']]) o[k] -= 360 * Math.round(o[k] / 360); return p; };
+// Suite de mouvements : [début, nom, vitesse]. Chacun se fond dans le suivant.
+const enchaine = (l, fondu = 0.18) => (t) => { let i = 0; while (i < l.length - 1 && t >= l[i + 1][0]) i++; const p = ([a, n, w = 1, e], x = t) => humain(n, (x - a) * w, e), k = i ? lisse(l[i][0], l[i][0] + fondu, t) : 1; return k < 1 ? meler(p(l[i - 1]), p(l[i]), k) : p(l[i]); };
+
 // ---------- Debout ----------
 const FORT1 = avec({ effort: 1, bassin: { pos: [0, 0.955, 0], tangage: -3 }, thorax: { flex: -8 }, tete: { flex: -4 }, omoplate: { avant: -6, haut: 2 } }, pieds(0.24), lacet(24), deux('bras', (s) => bras(s, [0.36, 0.17, 0.05], [1, -0.7, 0.2], [-1, 0.1, -0.2])));
 const FORT2 = avec({ effort: 1, bassin: { pos: [0, 0.94, 0], tangage: 9 }, thorax: { flex: 12 }, tete: { flex: -8 }, omoplate: { avant: 14 } }, pieds(0.24), lacet(24), deux('bras', (s) => bras(s, [0.05, -0.36, 0.27], [1, 0.25, -0.1], [-0.2, 0.9, -0.3])));
@@ -30,12 +48,9 @@ const COUCOU = (x) => avec({ tete: { flex: -3, incl: -6 } }, { bras_d: { vers: [
 const saut = (h) => ({ bassin: { pos: [0, 0.955 + h, 0], tangage: 2 } });
 // Jumping jack : k va de 0 (bras en bas) à 1 (bras au-dessus de la tête, jambes ouvertes).
 const jack = (k, h) => { const a = mel(12, 158, k) * R; return avec(saut(h), pieds(mel(0.1, 0.36, k), 0, 0.075 + h * 0.9), lacet(20, 14 * Math.min(1, h * 14)), deux('bras', (s) => bras(s, [Math.sin(a) * 0.53, -Math.cos(a) * 0.53, 0.03], [0.6, -0.3, -1], [mel(-1, 0.3, k), 0, 0.6], 'libre'))); };
-// Course sur place : p en tours ; un pied en l'air, le bras d'en face devant.
-const courir = (p) => { const w = 2 * Math.PI * p, h = 0.03 * Math.abs(Math.sin(w)); return avec({ effort: 0.5, bassin: { pos: [0, 0.945 + h, 0], tangage: 7, lacet: 5 * Math.sin(w) }, thorax: { flex: 2, rot: -9 * Math.sin(w) } },
-  deux('jambe', (s) => { const u = Math.max(0, s * Math.sin(w)), r = Math.max(0, -s * Math.cos(w)) * u; return { cible: [0.10 * s, 0.075 + 0.40 * u + h, 0.20 * u - 0.30 * r], pole: [0.1 * s, 0.1, 1] }; }), deux('pied', (s) => ({ lacet: 6, talon: 38 * Math.max(0, s * Math.sin(w)) })),
-  deux('bras', (s) => { const b = -s * Math.sin(w); return bras(s, [mel(0.10, 0.03, Math.max(0, b)), -0.20 + 0.13 * b, 0.13 + 0.20 * b], [0.35, -0.5, -1], [-1, 0, 0]); })); };
-const GARDE = avec({ effort: 0.6, bassin: { pos: [0, 0.915, 0], tangage: 6, lacet: -24 }, thorax: { flex: 8, rot: -6 }, tete: { flex: 4, rot: 26 }, omoplate: { avant: 8 } }, { jambe_g: { cible: [0.15, 0.075, 0.20], pole: [0.3, 0, 1] }, jambe_d: { cible: [-0.17, 0.095, -0.22], pole: [-0.5, 0, 1] }, pied_g: { lacet: -8, talon: 0 }, pied_d: { lacet: 45, talon: 16 } }, deux('bras', (s) => bras(s, [-0.05, 0.03, 0.27], [0.7, -1, 0], [-0.9, 0, -0.4])));
-const coup = (s) => ({ ...GARDE, effort: 1, bassin: { ...GARDE.bassin, lacet: s > 0 ? -38 : 12, pos: [0, 0.905, s > 0 ? 0.02 : 0.05] }, thorax: { flex: 9, rot: s > 0 ? -12 : 16 }, tete: { flex: 4, rot: s > 0 ? 46 : -26 }, omoplate: { avant: 16 }, [s > 0 ? 'bras_g' : 'bras_d']: { vers: [-0.14 * s, 0.03, 0.55], pole: [0.8 * s, -0.4, 0], paume: [0, -1, 0], main: 'barre' } });
+// Course : un footing qui accélère en sprint, puis ralentit. Les deux foulées restent au même pas pendant le passage de l'une à l'autre.
+const foulee = (t) => { const k = lisse(1.9, 2.6, t) * (1 - lisse(3.9, 4.5, t)), D = HUMAINS.jog.d, V = HUMAINS.sprint.d, n = 96; let p = 0; for (let i = 0; i < n; i++) { const x = (t * (i + 0.5)) / n, q = lisse(1.9, 2.6, x) * (1 - lisse(3.9, 4.5, x)); p += (t / n) / mel(D, V, q); } return k <= 0 ? humain('jog', p * D, 0.4) : k >= 1 ? humain('sprint', p * V, 0.9) : melerTout(humain('jog', p * D, 0.4), humain('sprint', p * V, 0.9), k); };
+const BOXE = enchaine([[0, 'garde', 1, 0.5], [0.95, 'direct', 1.1, 0.8], [1.6, 'croise', 1.1, 0.9], [2.55, 'direct', 1.15, 0.8], [3.15, 'direct', 1.15, 0.8], [3.75, 'croise', 1.05, 1], [4.75, 'garde', 1, 0.5]]);
 
 // ---------- Au sol, sur les mains, en l'air ----------
 // Corps d'un seul bloc : bassin à pos, penché de a degrés ; pieds et mains donnés dans le repère du corps.
@@ -79,8 +94,12 @@ export const GESTES = {
   dab: { duree: 3.4, souple: true, regard: 'content', plus: 0.2, pose: suite([[0, DEBOUT], [0.45, DAB, 0.7], [1.35, DAB], [1.85, retourne(DAB), 0.75], [2.75, retourne(DAB)], [3.4, DEBOUT]]) },
   jack: { duree: 5.2, souple: true, recul: 0.2, regard: 'content', pose: (t) => { const p = (t - 0.3) / 0.92, k = 0.5 - 0.5 * Math.cos(2 * Math.PI * p), h = 0.07 * Math.abs(Math.sin(2 * Math.PI * p)); return meler(DEBOUT, jack(k, h), entre(t, 0, 5.2, 0.3)); } },
   pompes: { duree: 8.6, regard: 'force', recul: 0.06, centre: -0.1, tour: (t) => -26 * entre(t, 0, 8.6, 0.8), pose: (t) => { if (t < 0.85) return descendre(t); if (t > 7.75) return descendre(8.6 - t); if (t < 1.35) return meler(ACCROUPI, pompe(0), lisse(0.85, 1.35, t)); if (t > 7.25) return meler(ACCROUPI, pompe(0), lisse(7.75, 7.25, t)); return pompe(0.5 - 0.5 * Math.cos(2 * Math.PI * (t - 1.35) / 1.475)); } },
-  course: { duree: 5.4, souple: true, regard: 'concentre', plus: 0.15, tour: (t) => -48 * entre(t, 0, 5.4, 0.7), pose: (t) => meler(DEBOUT, courir((t - 0.2) * 1.45), entre(t, 0, 5.4, 0.45)) },
-  boxe: { duree: 4.6, souple: true, regard: 'determine', plus: 0.25, pose: suite([[0, DEBOUT], [0.5, GARDE], [0.75, GARDE], [0.95, coup(1), 0.8], [1.2, GARDE], [1.4, coup(1), 0.8], [1.6, GARDE], [1.85, coup(-1), 0.8], [2.15, GARDE], [2.7, GARDE], [2.9, coup(1), 0.8], [3.1, GARDE], [3.35, coup(-1), 0.8], [3.75, GARDE], [4.6, DEBOUT]]) },
+  course: { duree: 5.4, souple: true, regard: 'concentre', plus: 0.15, tour: (t) => -48 * entre(t, 0, 5.4, 0.7), humain: true, pose: (t) => meler(DEBOUT, foulee(t - 0.2), entre(t, 0, 5.4, 0.45)) },
+  danse: { duree: 8, souple: true, humain: true, regard: 'content', plus: 0.2, pose: (t) => meler(DEBOUT, humain('danse', t, 0.3), entre(t, 0, 8, 0.5)) },
+  croises: { duree: 6, souple: true, humain: true, regard: 'determine', pose: (t) => meler(DEBOUT, humain('bras_croises', t, 0.3), entre(t, 0, 6, 0.7)) },
+  oui: { duree: 2.9, souple: true, humain: true, regard: 'content', pose: (t) => meler(DEBOUT, humain('oui', t - 0.2, 0.3), entre(t, 0, 2.9, 0.4)) },
+  roulade: { duree: 2.7, humain: true, recul: 0.25, regard: 'concentre', plus: 0.2, tour: (t) => -70 * entre(t, 0, 2.7, 0.5), pose: (t) => meler(DEBOUT, unTour(humain('roulade', (t - 0.42) * 0.8, 0.6), t > 1.3), entre(t, 0, 2.7, 0.45)) },
+  boxe: { duree: 6.2, souple: true, humain: true, regard: 'determine', plus: 0.25, tour: (t) => -30 * entre(t, 0, 6.2, 0.6), pose: (t) => meler(DEBOUT, BOXE(t), entre(t, 0, 6.2, 0.5)) },
   mains: { duree: 10.4, recul: 0.24, regard: 'concentre', plus: 0.3, tour: (t) => 360 * lisse(2.4, 8.2, t), pose: (t) => { const u = t > 5.3 ? 10.4 - t : t; if (u < 0.85) return descendre(u); if (u < 1.35) return meler(ACCROUPI, MONTEE, lisse(0.85, 1.35, u)); if (u < 1.9) return meler(MONTEE, equilibre(0), lisse(1.35, 1.9, u)); return equilibre(entre(t, 1.9, 8.5, 0.6), (t - 1.9) * 2 * Math.PI / 1.1); } },
   salto: { duree: 3.0, recul: 0.3, regard: 'force', plus: 0.4, tour: (t) => -50 * entre(t, 0, 3, 0.6), pose: salto },
   planche: { duree: 6.6, regard: 'force', plus: 0.5, recul: 0.06, centre: -0.1, tour: (t) => -26 * entre(t, 0, 6.6, 0.8), pose: (t) => { const u = t > 3.3 ? 6.6 - t : t; if (u < 0.85) return descendre(u, PRET); if (u < 1.35) return meler(PRET, GROUPEE, lisse(0.85, 1.35, u)); return meler(GROUPEE, PLANCHE, lisse(1.45, 2.05, u)); } },

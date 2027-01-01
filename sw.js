@@ -1,5 +1,5 @@
 // Mode hors connexion : l'appli entière (3D comprise) est gardée sur l'appareil. VERSION est recalculée par « node outils/qualite/version_appli.js --ecrire ».
-const VERSION = '0d04bad41a00';
+const VERSION = 'b878c71a05e8';
 // FICHIERS : sans eux l'appli ne marche pas. LOURDS : images et tout ce qui ne sert qu'à la 3D, gardés à part pour qu'un seul raté n'empêche pas le reste.
 const FICHIERS = [
   './index.html', './style.css', './manifest.webmanifest',
@@ -7,7 +7,7 @@ const FICHIERS = [
   './3d/exercices.js', './3d/exercices_base.js', './3d/exercices_suite.js', './3d/figures.js', './3d/sources.js', './3d/kine.js',
 ];
 // Programmes de la 3D : ils s'appellent entre eux, donc gardés tous ensemble ou pas du tout. Sans eux, ceux de la version d'avant dépannent, eux aussi au complet.
-const PROGRAMMES_3D = ['./js/vue3d.js', './3d/mouvement.js', './3d/regards.js', './3d/materiel.js', './3d/humain.js', './3d/masques.js', './3d/avatar3d.js', './3d/attente.js', './3d/gestes.js', './3d/objets.js'];
+const PROGRAMMES_3D = ['./js/vue3d.js', './3d/mouvement.js', './3d/regards.js', './3d/materiel.js', './3d/humain.js', './3d/masques.js', './3d/avatar3d.js', './3d/attente.js', './3d/gestes.js', './3d/humains.js', './3d/objets.js'];
 const LOURDS = ['./vignettes.webp', './avatar.webp', './gestes.webp', './icones/casque-192.png', './icones/casque-512.png', './3d/corps_repos.json', './3d/corps_muscles.json', './3d/corps_muscles.bin', './3d/corps.glb', './3d/corps_femme.json', './3d/corps_femme.bin'];
 const TROIS = 'https://unpkg.com/three@0.160.0/', MODULES = ['build/three.module.js', 'examples/jsm/controls/OrbitControls.js', 'examples/jsm/environments/RoomEnvironment.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/utils/BufferGeometryUtils.js'].map((f) => TROIS + f);
 // Objets de l'avatar : chacun n'est gardé qu'une fois porté, dans une réserve à part que les mises à jour de l'appli ne vident pas. OBJETS donne la version de chacun, écrite par le même outil que VERSION.
