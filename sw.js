@@ -1,5 +1,5 @@
 // Mode hors connexion : l'appli entière (3D comprise) est gardée sur l'appareil. VERSION est recalculée par « node outils/qualite/version_appli.js --ecrire ».
-const VERSION = 'b878c71a05e8';
+const VERSION = '06696a7da9b3';
 // FICHIERS : sans eux l'appli ne marche pas. LOURDS : images et tout ce qui ne sert qu'à la 3D, gardés à part pour qu'un seul raté n'empêche pas le reste.
 const FICHIERS = [
   './index.html', './style.css', './manifest.webmanifest',

@@ -6,7 +6,7 @@ import { Intervals } from './intervals.js';
 import { coder, decoder, versTexte } from './partage.js';
 import { recaler, unirRetours } from './muscu.js';
 import { chiffrerTexte, marque, occupe, ouvrirTexte } from './suivi.js';
-import { renommerCarnet, unirCarnets, verifierCarnet } from './carnet.js';
+import { renommerCarnet, sansAnnulations, unirCarnets, verifierCarnet } from './carnet.js';
 import { aNoter, appareils, cle, etat, planSuivi, poser, verifierEtat } from './stockage.js';
 
 // ---------- Fiches : a: athlète, v: allures et tests, p: repères du plan, s: séance, r: ce qui a été noté, i: envoi vers la montre, g figures, n prénom, x avatar ----------
@@ -48,6 +48,8 @@ export function noter({ plan, sansAbsences, relecture, retrouves } = {}) {
 export const rattraper = () => noter(aNoter.lire() || { relecture: true });
 
 // ---------- Mise en commun de deux jeux de fiches { clé: { d: date, v: contenu ou null si retiré, f } } ----------
+// Carnets semblables à leurs annulations près. Un appareil pas encore à jour les ignore : les lui renvoyer chaque fois ferait écrire les deux sans fin. Elles partent avec le prochain vrai changement.
+const pareils = (a, b) => canon(sansAnnulations(a)) === canon(sansAnnulations(b)), leger = (l) => canon(Object.fromEntries(Object.entries(l || {}).map(([k, x]) => [k, k.startsWith('x:') && x.v ? { ...x, v: sansAnnulations(x.v) } : x])));
 export function fusionnerFiches(ici, la) {
   const tout = {}, faite = (x) => !!x?.v?.fait, vif = (x) => !!x && x.v !== null, plus = (d, e) => ((d || '') > (e || '') ? d : e);
   // Fiche retrouvée dans une sauvegarde : elle revient si l'autre l'avait retirée, mais ne remplace jamais une version encore là, même si elle dit la séance faite. Un avatar retrouvé, lui, se réunit toujours à l'autre.
@@ -73,7 +75,7 @@ export function fusionnerFiches(ici, la) {
     if (canon(v) !== canon(tout[k].v)) tout[k] = { ...tout[k], d: plus(a?.d, b?.d) + '+', v };
   }
   // Avatar : le plus récent donne les valeurs, et rien de ce que l'autre avait gagné ou ouvert ne se perd.
-  for (const k of Object.keys(tout)) if (k.startsWith('x:') && vif(tout[k]) && vif(ici[k]) && vif(la[k])) { const [vieux, neuf] = ici[k].d > la[k].d ? [la[k], ici[k]] : [ici[k], la[k]], sien = (x) => { const c = verifierCarnet(x.v); return c?.de === k.slice(2) ? c : null; }, v = verifierCarnet(unirCarnets(sien(vieux), sien(neuf))); if (v) tout[k] = canon(v) === canon(neuf.v) ? neuf : { d: neuf.d + '+', v }; }
+  for (const k of Object.keys(tout)) if (k.startsWith('x:') && vif(tout[k]) && vif(ici[k]) && vif(la[k])) { const [vieux, neuf] = ici[k].d > la[k].d ? [la[k], ici[k]] : [ici[k], la[k]], sien = (x) => { const c = verifierCarnet(x.v); return c?.de === k.slice(2) ? c : null; }, v = verifierCarnet(unirCarnets(sien(vieux), sien(neuf))); if (v) tout[k] = canon(v) === canon(neuf.v) ? neuf : { d: neuf.d + (pareils(v, neuf.v) ? '' : '+'), v }; }
   return tout;
 }
 // Même plan suivi, mais athlète créé séparément sur chaque appareil : on garde un seul identifiant.
@@ -92,11 +94,15 @@ function memeMoi(id) {
 export function integrer(la, ecrit = la?.fiches, seul = false) {
   rattraper(); if (!seul) memeMoi(la?.moi); noter({ relecture: true });
   const R = appareils.lire(), avant = fiches(etat), ici = {}; for (const [k, [, d, f]] of Object.entries(R.j || {})) ici[k] = { d, v: avant[k] ?? null, ...(f ? { f } : {}) };
-  const loin = la?.fiches || {}, tout = fusionnerFiches(ici, loin), paquet = { v: 1, type: 'appareils', moi: planSuivi.lire()?.athlete || la?.moi || '', fiches: tout }, aEcrire = !la || canon(tout) !== canon(ecrit); if (seul) return { recu: false, change: false, aEcrire, paquet };
+  let aEcrire; const loin = la?.fiches || {}, tout = fusionnerFiches(ici, loin), paquet = { v: 1, type: 'appareils', moi: planSuivi.lire()?.athlete || la?.moi || '', fiches: tout }; aEcrire = !la || leger(tout) !== leger(ecrit);
+  // Seul l'avatar diffère, et la même chose a déjà été envoyée deux fois en réponse à la même note : l'autre appareil la défait à chaque fois. On s'arrête là, elle repartira avec le prochain vrai changement.
+  const avatar = (l) => Object.fromEntries(Object.entries(l || {}).filter(([k]) => k.startsWith('x:')).map(([k, x]) => [k, x.v ? sansAnnulations(x.v) : null])), reste = (l) => canon(Object.fromEntries(Object.entries(l || {}).filter(([k]) => !k.startsWith('x:'))));
+  const echo = aEcrire && la && reste(tout) === reste(ecrit) ? hache([avatar(tout), avatar(ecrit)]) : ''; if (echo && (R.echos || []).filter((x) => x === echo).length > 1) aEcrire = false;
+  if (seul) return { recu: false, change: false, aEcrire, echo, paquet };
   const neuf = assembler(tout), mis = fiches(neuf), differe = [...new Set([...Object.keys(avant), ...Object.keys(mis)])].filter((k) => canon(avant[k]) !== canon(mis[k]));
   if (differe.length) poser(neuf.coach, neuf.progres, neuf.avatar);
   appareils.ecrire({ ...appareils.lire(), j: Object.fromEntries(Object.entries(tout).filter(([k, x]) => x.v === null || mis[k]).map(([k, x]) => [k, [x.v === null ? 0 : hache(mis[k]), x.d, ...(x.f ? [x.f] : [])]])) });
-  return { recu: differe.some((k) => !/^[ipx]:/.test(k)), change: differe.length > 0, aEcrire, paquet };
+  return { recu: differe.some((k) => !/^[ipx]:/.test(k)), change: differe.length > 0, aEcrire, echo, paquet };
 }
 
 // ---------- Notes dans Intervals ----------
@@ -147,7 +153,7 @@ async function echanger(demande, laCle) {
     if (!r.aEcrire && !coupee && signale) return seul ? { recu, reporte: true } : { recu };   // relu à l'identique : c'est bien enregistré
     if (!coupee) ou = siens.find((i) => !lues.some((y) => y.i === i)) || lues.findLast((y) => siens.includes(y.i)).i;   // jamais sur notre version complète la plus récente
     envoi = versTexte(crypto.getRandomValues(new Uint8Array(6))); const texte = await chiffrerTexte(await coder({ ...r.paquet, n: (neuve?.n || 0) + 1, parents: lues.map((x) => x.envoi) }), k, ETIQUETTE);
-    try { await ecrireNotes(api, compteLu, nom + ou, lu.get(ou).notes, texte, envoi, TAILLES[rang()]); } catch (e) { if (!TROP.includes(e.statut)) throw e; reduire(); }
+    try { await ecrireNotes(api, compteLu, nom + ou, lu.get(ou).notes, texte, envoi, TAILLES[rang()]); if (r.echo) appareils.ecrire({ ...appareils.lire(), echos: [...(appareils.lire().echos || []), r.echo].slice(-12) }); } catch (e) { if (!TROP.includes(e.statut)) throw e; reduire(); }
   }
   throw new Error('Tes appareils n’arrivent pas à se mettre d’accord : réessaie dans une minute.');
 }

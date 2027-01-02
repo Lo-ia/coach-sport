@@ -6,7 +6,7 @@ import { testTexte } from './vma.js';
 import { blocsVus, cleExo, familleDe } from './muscu.js';
 import { charges } from './progres.js';
 import { resultatAttendu } from './seances-course.js';
-import { carnetVide, enchainer, plusTard, rareteDe, SEMAINE, texte as t } from './carnet.js';
+import { annulee, annuler, carnetVide, enchainer, ligneCharge, ligneGravure, ligneJour, plusTard, rareteDe, SEMAINE, texte as t } from './carnet.js';
 import { COLLECTION, GESTES, objet, RARETES, seDegrade } from './collection.js';
 import { quetes, toutes } from './quetes.js';
 import { aujourdhui, dateValide, jourTexte, lireDate, lundiDe, plusJours } from './outils.js';
@@ -39,7 +39,7 @@ const genre = (s) => (s.sport === 'course' ? 'j' : familleDe(s) === 'kine' ? 'k'
 export function tenirCarnet(E, avant, jour = aujourdhui()) {
   const K = structuredClone(avant?.de === E.id ? avant : { ...carnetVide(), de: E.id }); if (!E.seances.length) return K;
   const debut = lundiDe(E.seances.map((s) => s.date).sort()[0]), connues = new Map(E.seances.map((s) => [s.id, s])), lundis = []; for (let l = debut; l <= jour; l = plusJours(l, 7)) lundis.push(l);
-  if (E.courses) observer(E, K, lundis, jour); const lie = E.reliee || Object.keys(K.p).length > 0, patient = plusJours(jour, -ATTENTE);
+  if (E.courses) observer(E, K, lundis, jour); const lie = E.reliee || Object.keys(K.p).length > 0, patient = plusJours(jour, -ATTENTE), demain = plusJours(jour, 1);
   const poser = (o, k, v, n = 3) => { if (!o[k] || v.some((x, i) => x !== o[k][i])) o[k] = [...v.slice(0, n), (o[k]?.[3] || 0) + 1, ...v.slice(n + 1)]; };
   const { memoire } = souvenirs(K, connues, (k) => poser(K.c, k, [0, K.c[k][1], K.c[k][2]])), luApres = (l, d) => !!K.p[l] && K.p[l][0].slice(0, 10) >= d, vues = new Set();
   const reste = (l) => Object.keys(K.c).some((k) => K.c[k][2] === l && !connues.has(k));
@@ -49,7 +49,9 @@ export function tenirCarnet(E, avant, jour = aujourdhui()) {
     if (!S) { if (K.w[lundi] && !reste(lundi)) semaine(lundi, null, 0); continue; }   // vidée : ses séances ont été déplacées ; retirées du plan, elles gardent ce qu'elles ont rapporté
     for (const x of S.vues) {   // une course notée à la main attend une lecture de la montre faite un autre jour, une semaine au plus
       const { s } = x, la = K.c[s.id]; vues.add(s.id); if (s.sport === 'course' && !x.couru && x.faite && lie && !la && s.date > patient && !luApres(lundi, plusJours(s.date, 1))) { attend = true; continue; }
-      if (x.faite || la) poser(K.c, s.id, [gainSeance(x), genre(s), lundi]);
+      // Séance de demain déjà comptée par un appareil qui, sous un autre fuseau, est déjà demain (il l'a noté) : jugée comme lui, sinon les deux se contrediraient sans fin. Sans cette note, elle a simplement été reportée.
+      if (x.faite && (lundi === jour || (x.couru && s.date === jour))) annuler(K, ligneJour(s), true);
+      if (x.faite || la) poser(K.c, s.id, [gainSeance(la && s.date === demain && annulee(K, ligneJour(s)) ? vueDe(s, lundi) : x), genre(s), lundi]);
     }
     // Le bilan tombe le lundi : jusque-là, un excès peut encore tout changer. Il attend d'avoir lu la montre après la fin de la semaine, sauf si tout est noté à la main depuis assez longtemps, si la montre n'est plus reliée depuis trois semaines, ou si la semaine est trop vieille pour être encore lue.
     if (!finie || attend || (lie && plusJours(lundi, 6) >= (E.depuis || '') && !luApres(lundi, suivant) && (plusJours(lundi, 6) > patient || (S.vues.some((x) => x.s.sport === 'course' && !x.faite) && (E.reliee || plusJours(lundi, 6) > plusJours(jour, -SANS_MONTRE)))))) continue;
@@ -58,15 +60,16 @@ export function tenirCarnet(E, avant, jour = aujourdhui()) {
     semaine(lundi, S.note === null || seule === null ? seule : Math.min(S.note, seule), (S.lignes.find((x) => x.k === 'km')?.ratio || 0) > TROP_SEMAINE ? 2 : S.vues.some((x) => x.faite && !x.n?.douleur && excesDe(x.n) >= ABUS) ? 1 : 0);
   }
   function semaine(l, note, q) { const w = K.w[l]; if (!w || w[1] !== note || (w[4] || 0) !== q) K.w[l] = [0, note, 0, (w?.[3] || 0) + 1, q]; }
-  for (const s of E.seances) if (!vues.has(s.id) && K.c[s.id]) poser(K.c, s.id, [0, genre(s), lundiDe(s.date)]);   // remise à plus tard
+  function vueDe(s, l) { return noteSemaine(E.seances, E.allures, null, l, demain, memoire).vues.find((x) => x.s === s); }
+  for (const s of E.seances) if (!vues.has(s.id) && K.c[s.id]) { const l = lundiDe(s.date); poser(K.c, s.id, [l === demain && annulee(K, ligneJour(s)) ? gainSeance(vueDe(s, l)) : 0, genre(s), l]); }   // remise à plus tard
   K.w = enchainer(K.w); for (const o of ['c', 'f', 'p']) K[o] = Object.fromEntries(Object.keys(K[o]).sort().map((k) => [k, K[o][k]]));
   { // Charge de départ notée autrefois d'après une séance encore au plan mais jamais validée : oubliée.
     const bons = new Set(charges(aLaMain(E.seances), true).flatMap((e) => e.l.map((p) => `${refDe(e)}§${p.d}`))), libres = E.seances.filter((s) => s.sport === 'muscu' && !s.retour?.fait);   // même si ses séries ont été effacées depuis
-    for (const k of Object.keys(K.b)) if (!bons.has(`${k}§${K.b[k][0]}`) && libres.some((s) => s.date === K.b[k][0] && blocsVus(s).some((b) => (b.exos || []).some((x) => k.startsWith(`${cleExo(x)}|`))))) delete K.b[k]; }
-  for (const e of charges(aLaMain(E.seances), true)) { const p = e.l[0], k = refDe(e), la = K.b[k]; if (p?.v > 0 && (!la || p.d <= la[0])) K.b[k] = [p.d, p.v]; }
+    for (const k of Object.keys(K.b)) if (!bons.has(`${k}§${K.b[k][0]}`) && libres.some((s) => s.date === K.b[k][0] && blocsVus(s).some((b) => (b.exos || []).some((x) => k.startsWith(`${cleExo(x)}|`))))) { annuler(K, ligneCharge(k, K.b[k]), true); delete K.b[k]; } }
+  for (const e of charges(aLaMain(E.seances), true)) { const p = e.l[0], k = refDe(e), la = K.b[k]; if (!(p?.v > 0) || (la && p.d > la[0])) continue; if (la && p.d === la[0] && p.v !== la[1]) annuler(K, ligneCharge(k, la), true); K.b[k] = [p.d, p.v]; annuler(K, ligneCharge(k, K.b[k]), false); }
   { const but = butDe(E.objectif); if (K.v[0] !== but) K.v = change(K.v, but, avant?.de === E.id ? jour : debut); }   // un objectif choisi, ou repris, aujourd'hui ne récompense pas un ancien chrono
-  for (const [cle, texte] of recompenses(E, K, memoire, jour)) { const neuve = K.o[cle] === undefined; K.o[cle] ??= ''; if (texte && (neuve || !K.o[cle])) K.g[cle] = texte; }
-  for (const k of Object.keys(K.o)) if (k.startsWith('q:') && !K.o[k] && quetes(E, memoire, k.slice(2), jour).some((q) => q.id === 'dose' && q.etat === 'ratee')) delete K.o[k];   // une sortie arrivée après coup dépasse la dose : la carte pas encore retournée repart. Les autres quêtes peuvent changer si la semaine d'avant est corrigée : elles ne reprennent rien
+  for (const [cle, long] of new Map(recompenses(E, K, memoire, jour))) { const texte = t(long || '', 80), neuve = K.o[cle] === undefined; if (neuve) annuler(K, cle, false); K.o[cle] ??= ''; if (texte && (neuve || !K.o[cle]) && K.g[cle] !== texte) { if (K.g[cle]) annuler(K, ligneGravure(cle, K.g[cle]), true); K.g[cle] = texte; annuler(K, ligneGravure(cle, texte), false); } }
+  for (const k of Object.keys(K.o)) if (k.startsWith('q:') && !K.o[k] && quetes(E, memoire, k.slice(2), jour).some((q) => q.id === 'dose' && q.etat === 'ratee')) { delete K.o[k]; annuler(K, k, true); }   // une sortie arrivée après coup dépasse la dose : la carte pas encore retournée repart. Les autres quêtes peuvent changer si la semaine d'avant est corrigée : elles ne reprennent rien
   K.haut = Math.max(K.haut, niveau(energie(K)).n); return K;
 }
 // Ce que le carnet sait des séances, dans la forme attendue par noteSemaine. connues : séances du plan ; doublon : appelé pour une séance retirée dont la course a déjà été comptée ailleurs.
@@ -84,7 +87,7 @@ export function souvenirs(K, connues, doublon) {
 function observer(E, K, lundis, jour) {
   const lecture = E.lu || jour, relu = E.relu || '', depuis = E.depuis || '', quand = (d) => d.slice(0, 10), date = (d) => (d && lecture <= d ? plusTard(d) : lecture), assez = (d) => lecture >= d.split('+')[0], rond = (x) => Math.round(x * 1e4) / 1e4;
   const fiable = (d, la) => d >= relu || quand(la[0]) <= plusJours(d, 20), vieux = new Set(E.courses.filter((c) => c.a || c.d < E.relues).map((c) => c.id)), neuve = (la) => lecture > la[0].split('+')[0];
-  const jourDe = new Map(E.courses.map((c) => [c.id, c.d])), relue = (ids) => ids.every((x) => jourDe.get(x) >= E.relues);   // vraiment relue chez Intervals la dernière fois, et non gardée d'une lecture d'avant : une course effacée ne revient pas par un vieux souvenir
+  const demain = plusJours(jour, 1), jourDe = new Map(E.courses.map((c) => [c.id, c.d])), relue = (ids) => ids.every((x) => jourDe.get(x) >= E.relues);   // vraiment relue chez Intervals la dernière fois, et non gardée d'une lecture d'avant : une course effacée ne revient pas par un vieux souvenir
   const noter = (s, couru) => {
     const d = couru ? [s.date, ...couru.ids.map((x) => jourDe.get(x))].sort()[0] : s.date;   // course faite un autre jour que prévu : le plus ancien des deux décide si la lecture est sûre
     const la = K.f[s.id]; if (s.date < depuis || (la ? !assez(la[0]) : !couru && (s.date < relu || s.date > jour))) return; let v = ['', null, 0, 0];
@@ -93,7 +96,7 @@ function observer(E, K, lundis, jour) {
       if (v.every((x, i) => x === la[i + 1]) ? d < relu || !neuve(la) : !(couru ? (la[1] || E.relues === undefined ? fiable(d, la) : d >= relu || relue(couru.ids)) : d >= relu) && !(memes && la[2] === null)) return; }
     K.f[s.id] = [date(la?.[0]), ...v];
   };
-  const parSemaine = new Map(); for (const s of E.seances) if (s.sport === 'course') { const l = lundiDe(s.date); parSemaine.set(l, [...(parSemaine.get(l) || []), s]); if (s.date > jour && K.f[s.id]?.[1]) noter(s, null); }   // séance remise à plus tard
+  const parSemaine = new Map(); for (const s of E.seances) if (s.sport === 'course') { const l = lundiDe(s.date); parSemaine.set(l, [...(parSemaine.get(l) || []), s]); if (s.date > jour && K.f[s.id]?.[1] && !(s.date === demain && annulee(K, ligneJour(s)))) noter(s, null); }   // séance remise à plus tard ; une course de demain, elle, a été vue par un appareil où l'on est déjà demain
  // Sorties en plus notées sans leur identifiant (première version de l'avatar) : retrouvées quand une seule course correspond.
   for (const l of Object.keys(K.p)) if (K.p[l].slice(1).some((x) => !x[2])) { const v = K.p[l].slice(1).map((x) => { const c = x[2] ? [] : E.courses.filter((c) => c.d === plusJours(l, x[0]) && c.m === x[1]); return c.length === 1 ? [...x.slice(0, 2), c[0].id] : x; }); if (JSON.stringify(v) !== JSON.stringify(K.p[l].slice(1))) K.p[l] = [plusTard(K.p[l][0]), ...v]; }
   // Une semaine close n'est rouverte que s'il y a du nouveau : une course jamais notée, ou une séance sans course alors qu'il y en a une ce jour-là ou reliée à elle.
@@ -102,7 +105,7 @@ function observer(E, K, lundis, jour) {
   for (const l of lundis) {
     const la = K.p[l], dim = plusJours(l, 6); if (dim < depuis) continue; if (la && dim < relu && quand(la[0]) > plusJours(l, 26) && calme(l)) continue;   // semaine close : rien à y apprendre
     const S = noteSemaine(E.seances, E.allures, E.courses, l, jour); if (!S) continue; for (const x of S.vues) if (x.s.sport === 'course' && x.s.date <= jour) noter(x.s, x.couru); if (l < depuis || (la && !assez(la[0]))) continue;
-    const sur = ([i]) => !la || fiable(plusJours(l, i), la), tardive = (x) => relue([x[2]]) && !la.slice(1).some((y) => (y[2] ? y[2] === x[2] : y[0] === x[0] && y[1] === x[1])), v = [...(la || []).slice(1).filter((x) => !sur(x)), ...S.enPlus.map((c) => [(lireDate(c.d).getDay() + 6) % 7, c.m, c.id]).filter((x) => sur(x) || tardive(x))].sort((a, b) => a[0] - b[0] || a[1] - b[1] || (String(a[2]) < String(b[2]) ? -1 : 1)).slice(0, 29);
+    const sur = ([i]) => !la || fiable(plusJours(l, i), la), tardive = (x) => relue([x[2]]) && !la.slice(1).some((y) => (y[2] ? y[2] === x[2] : y[0] === x[0] && y[1] === x[1])), v = [...(la || []).slice(1).filter((x) => !sur(x) || (x[2] && plusJours(l, x[0]) === demain && !jourDe.has(x[2]))), ...S.enPlus.map((c) => [(lireDate(c.d).getDay() + 6) % 7, c.m, c.id]).filter((x) => sur(x) || tardive(x))].sort((a, b) => a[0] - b[0] || a[1] - b[1] || (String(a[2]) < String(b[2]) ? -1 : 1)).slice(0, 29);
     if (!la || JSON.stringify(v) !== JSON.stringify(la.slice(1)) || (neuve(la) && (dim >= relu || quand(la[0]) <= dim))) K.p[l] = [date(la?.[0]), ...v];
   }
 }

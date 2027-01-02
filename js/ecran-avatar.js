@@ -1,6 +1,6 @@
 // Écran de l'avatar. L'accueil : lui seul, en plein écran, et un bouton. La configuration : équipement, animations, quêtes.
 import { confirmee, etatAvatar, etatDe, etoiles, forme, gestesAppris, gestesChoisis, FORMES, gravures, ordreCartes, ouvrir, possede, pourquoi, rareteDe, reparations, reparer, souvenirs, tenirCarnet, tirer } from './avatar.js';
-import { unirCarnets } from './carnet.js';
+import { unirCarnets, verifierCarnet } from './carnet.js';
 import { COLLECTION, depart, ETATS, GESTES, objet, PLACES, RARETES } from './collection.js';
 import { fenetre, message } from './commun.js';
 import { etatLecture, lues, reliee } from './courses.js';
@@ -28,9 +28,13 @@ export const quitterAvatar = () => { vue?.fermer(); vue = null; revenir = null; 
 export function carnetAJour() {
   const E = monEspace(), qui = E.athlete?.id; if (!qui) return null; const a = E.direct && athlete(qui), jour = aujourdhui(), relie = reliee(), frais = relie && etatLecture().vu && new Date(etatLecture().vu).toDateString() === new Date().toDateString();
   const K = tenirCarnet({ id: qui, seances: E.seances, allures: E.allures, tests: a?.tests || [], objectif: a?.objectif || '', reliee: relie, courses: frais ? lues() : null, lu: frais ? etatLecture().vu : '', relues: etatLecture().du, depuis: plusJours(lundiDe(jour), -7 * 25), relu: plusJours(jour, -20) }, etat.avatar?.[qui], jour);
-  if (canon(K) !== canon(etat.avatar?.[qui])) { const vieux = etat.avatar; etat.avatar = { ...etat.avatar, [qui]: K }; try { sauver(); } catch (e) { etat.avatar = vieux; console.warn('Avatar non enregistré', e.message); } } return K;
+  // Filet : un changement que la mise en commun avec l'autre appareil annulerait aussitôt n'est pas enregistré, sinon les deux tourneraient en rond.
+  const la = etat.avatar?.[qui], garde = verifierCarnet(K);
+  if (canon(garde) !== canon(la) && (!la || canon(verifierCarnet(unirCarnets(la, garde))) !== canon(verifierCarnet(unirCarnets(la, la))))) { const vieux = etat.avatar; etat.avatar = { ...etat.avatar, [qui]: garde }; try { sauver(); } catch (e) { etat.avatar = vieux; console.warn('Avatar non enregistré', e.message); } } return K;
 }
 // Enregistre un changement fait à l'écran. Ce que l'autre appareil a apporté entre-temps est gardé ; appareil plein : rien ne change et la personne le sait.
+// Moment d'un choix : toujours après le précédent, même si l'horloge de l'appareil a reculé.
+const instant = (K, c) => new Date(Math.max(Date.now(), ...[K, etat.avatar?.[K.de]].map((x) => (Date.parse(x?.[c]) || 0) + 1))).toISOString();
 function garder(K, agir) {
   const avant = structuredClone(K), etatAvant = etat.avatar;
   try { agir(); Object.assign(K, unirCarnets(etat.avatar?.[K.de], K)); etat.avatar = { ...etat.avatar, [K.de]: K }; sauver(); return true; }
@@ -67,7 +71,7 @@ function ouvrirCartes(K, fini) {
       if (carte.classList.contains('tournee')) return; let r = null; if (!garder(K, () => { r = ouvrir(K, cle) || { objet: x, deja: true, etoiles: etoiles(K, x.id), pourquoi: pourquoi(cle) }; })) return;
       const e = etatDe(K, r.objet.id); face.append(image(r.objet, e), h('small', { class: 'rarete' }, R.nom), h('b', {}, r.objet.nom), crans(e, true), r.deja ? h('small', {}, `Déjà à toi : une étoile de plus${e === null ? '' : ', et un meilleur état'} `, etoilesDe(r.etoiles)) : h('small', {}, PLACES[r.objet.place]), h('em', {}, r.pourquoi));
       carte.classList.add('tournee'); carte.setAttribute('aria-label', `${r.objet.nom}, ${R.nom}. ${r.pourquoi}`); aide.textContent = '';
-      actions.append(h('button', { onclick: () => { if (!garder(K, () => { K.t[r.objet.place] = r.objet.id; K.tl = new Date().toISOString(); })) return; porte = true; suivante(); } }, 'Porter'), h('button', { class: 'principal', onclick: suivante }, file.length ? 'Carte suivante' : 'Terminer'));
+      actions.append(h('button', { onclick: () => { if (!garder(K, () => { K.t[r.objet.place] = r.objet.id; K.tl = instant(K, 'tl'); })) return; porte = true; suivante(); } }, 'Porter'), h('button', { class: 'principal', onclick: suivante }, file.length ? 'Carte suivante' : 'Terminer'));
     };
     zone.replaceChildren(h('small', { class: 'compte' }, total > 1 ? `Carte ${total - file.length} sur ${total}` : 'Une carte pour toi'), carte, aide, actions, file.length > 1 && h('button', { class: 'discret', onclick: () => { let n = 0; if (!garder(K, () => { for (const c of [cle, ...file]) if (ouvrir(K, c)) n++; })) return; file.length = 0; d.close(); message(`${n} cartes ouvertes : tout est dans ton équipement.`); } }, 'Tout ouvrir'));
   }
@@ -156,9 +160,9 @@ export function ecranAvatar() {
   const cadrer = () => { if (!vue) return; const [y, part, devant] = CADRES[lieu()] || (lieu() ? [1.09, 1.06] : [0.93, 1]); vue.degager?.(cache); vue.approcher(y, part, devant, !bouge()); vue.avatar.doux = !bouge(); vue.avatar.immobile = !!CADRES[lieu()]; vue.avatar.repertoire(bouge() && !CADRES[lieu()] ? gestesChoisis(K) : []); };
   function aller(ou) { history.pushState({ avatar: ou }, ''); montrer(true); }
   const montrer = (change) => { dessiner(); cadrer(); if (change) scrollTo(0, 0); };
-  const porter = (id) => { const p = lieu(); if (!GENRES.includes(p) || !garder(K, () => { K.t[p] = id; K.tl = new Date().toISOString(); })) return; refaire(); dessiner(); };
-  const choisir = (f) => { if (!garder(K, () => { K.t.femme = f; K.tf = new Date().toISOString(); })) return; refaire(); dessiner(); };
-  const basculer = (id, oui) => { const l = gestesChoisis(K); if (!garder(K, () => { K.t.gestes = GESTES.map((g) => g.id).filter((x) => (x === id ? oui : l.includes(x))); K.tg = new Date().toISOString(); })) return; cadrer(); if (oui) vue?.jouer(id); dessiner(); };
+  const porter = (id) => { const p = lieu(); if (!GENRES.includes(p) || !garder(K, () => { K.t[p] = id; K.tl = instant(K, 'tl'); })) return; refaire(); dessiner(); };
+  const choisir = (f) => { if (!garder(K, () => { K.t.femme = f; K.tf = instant(K, 'tf'); })) return; refaire(); dessiner(); };
+  const basculer = (id, oui) => { const l = gestesChoisis(K); if (!garder(K, () => { K.t.gestes = GESTES.map((g) => g.id).filter((x) => (x === id ? oui : l.includes(x))); K.tg = instant(K, 'tg'); })) return; cadrer(); if (oui) vue?.jouer(id); dessiner(); };
   const cartes = () => ouvrirCartes(K, (p) => { if (p) { refaire(); vue?.jouer('fier'); } dessiner(); rafraichirPastille(); });
   const niveau = (A) => { const e = h('div', { class: 'niveau' }, h('div', {}, h('b', {}, `Niveau ${A.n}`), h('span', {}, `Forme ${A.forme.nom}`)), h('div', { class: 'jauge', role: 'progressbar', 'aria-label': 'Énergie vers le niveau suivant', 'aria-valuemin': 0, 'aria-valuemax': A.pour, 'aria-valuenow': A.dans }, h('i')), h('small', {}, surchauffe(K) ? 'En surchauffe : tu en as fait trop, récupère.' : `${A.manque} d’énergie avant le niveau ${A.n + 1}${A.suivante && A.suivante.n === A.n + 1 ? ` et la forme ${A.suivante.nom}` : ''}`), A.serie > 1 && h('small', {}, `${A.serie} semaines d’affilée`)); e.style.setProperty('--part', `${Math.max(2, (A.dans / A.pour) * 100)}%`); return e; };
   function dessiner() {
